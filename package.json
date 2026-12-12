@@ -1,0 +1,38 @@
+{
+  "name": "agy-relay",
+  "version": "1.0.0",
+  "description": "Zero-patch KV-Cache diagnostics, latency waterfall, startup budget auditor, and 1-click 0-LLM session handoff MCP App & CLI for Google Antigravity.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "agy-relay": "./bin/agy-relay.mjs"
+  },
+  "scripts": {
+    "build:ui": "node ./scripts/build-ui.mjs",
+    "test": "node --test ./test/*.test.mjs",
+    "verify": "npm run build:ui && npm test"
+  },
+  "keywords": [
+    "antigravity",
+    "google-antigravity",
+    "mcp-app",
+    "kv-cache",
+    "context-window",
+    "session-handoff",
+    "telemetry",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/QuasarForge-boy/agy-relay.git"
+  },
+  "homepage": "https://quasarforge-boy.github.io/agy-relay/",
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "esbuild": "^0.28.2",
+    "zod": "^4.6.7"
+  }
+}

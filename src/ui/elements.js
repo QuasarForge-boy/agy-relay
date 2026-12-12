@@ -1,0 +1,35 @@
+const paths = {
+  relay: '<path d="M3 10c0-3 2.4-5.5 5.5-5.5H17m-3-3 3 3-3 3M17 10c0 3-2.4 5.5-5.5 5.5H3m3 3-3-3 3-3"/>',
+  xray: '<path d="M2 10h4l2.5-6 3 12 2.5-6H18"/>',
+  latency: '<path d="M3 15h14M5 11h3V5H5zm6 0h4V3h-4z"/>',
+  handoff: '<path d="M3 10h13m-6-5 6 5-6 5"/>',
+  diet: '<path d="m10 2 7 4v8l-7 4-7-4V6zm0 8 7-4m-7 4L3 6m7 4v8"/>',
+  sun: '<circle cx="10" cy="10" r="3.5"/><path d="M10 1.5v2m0 13v2M1.5 10h2m13 0h2M4 4l1.5 1.5m9 9L16 16m0-12-1.5 1.5m-9 9L4 16"/>',
+  moon: '<path d="M16.9 12.4A7.4 7.4 0 0 1 7.6 3.1a7.4 7.4 0 1 0 9.3 9.3Z"/>',
+  refresh: '<path d="M16.4 7.7a6.8 6.8 0 1 0 .1 4.1M16.5 3.5V8H12"/>',
+  chevron: '<path d="m6 8 4 4 4-4"/>',
+  copy: '<rect x="7" y="6" width="9.5" height="11" rx="1.5"/><path d="M12 3H5a1.5 1.5 0 0 0-1.5 1.5V13"/>',
+  spark: '<path d="m10 2 1.7 6.3L18 10l-6.3 1.7L10 18l-1.7-6.3L2 10l6.3-1.7Z"/>',
+  alert: '<path d="m10 3 8 14H2Zm0 5v3m0 3h.01"/>',
+  check: '<path d="m4 10 4 4 8-8"/>',
+  shield: '<path d="m10 2 6 3v5c0 4-6 8-6 8s-6-4-6-8V5zm-2.5 8 1.8 1.8 3.2-3.3"/>',
+};
+
+export function icon(name) {
+  return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
+}
+
+const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+export const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => entities[char]);
+const number = new Intl.NumberFormat("en-US");
+const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+const milliseconds = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+export const count = (value) => number.format(value);
+export const fixed = (value) => value.toFixed(1);
+export const compact = (value) => value >= 1000 ? `${decimal.format(value / 1000)}K` : count(value);
+export const percent = (ratio) => `${fixed(ratio * 100)}%`;
+export const seconds = (value) => `${decimal.format(value)}s`;
+export const exactSeconds = (value) => `${milliseconds.format(value)}s`;
+export const kb = (value) => `${fixed(value / 1024)} KB`;
+export const badge = (label, color = "neutral") => `<span class="badge ${color}">${label}</span>`;
+export const button = (id, label, glyph, attrs = "", variant = "") => `<button type="button" id="${id}" class="button ${variant}" ${attrs}>${icon(glyph)}<span>${label}</span></button>`;
