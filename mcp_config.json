@@ -3,7 +3,8 @@
     "app": {
       "command": "node",
       "args": [
-        "${PLUGIN_ROOT}/src/mcp/server.mjs"
+        "${PLUGIN_ROOT}/src/mcp/server.mjs",
+        "--data-dir=${PLUGIN_DATA}"
       ]
     }
   }

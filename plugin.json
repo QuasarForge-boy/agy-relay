@@ -1,8 +1,8 @@
 {
   "name": "agy-relay",
   "displayName": "AGY Relay",
-  "version": "1.0.0",
-  "description": "Zero-patch, zero-rule-tax KV-Cache diagnostics, 3-layer latency waterfall, startup budget auditor, and 1-click 0-LLM session handoff for Google Antigravity.",
+  "version": "1.1.0",
+  "description": "Zero-patch, zero-rule-tax KV-Cache diagnostics, 3-layer latency waterfall, startup budget auditor, 1-click plugin & preset switcher, and 0-LLM session handoff for Google Antigravity.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Open AGY Relay to inspect my KV-Cache hit rate and latency waterfall",

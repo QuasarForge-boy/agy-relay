@@ -1,4 +1,11 @@
 const paths = {
+  pin: '<path d="M10 2l8 8-3 .4-4 3.2-1 3-7-7 3-1 3.2-4ZM7 13l-5 5"/>',
+  edit: '<path d="m3 13 10-10a2 2 0 0 1 3 3L6 16l-4 1Zm8-8 3 3"/>',
+  trash: '<path d="M3 5h14M8 3h4M5 5l1 12h8l1-12M9 8v6m3-6v6"/>',
+  clock: '<circle cx="10" cy="10" r="7.5"/><path d="M10 5v5l3 2"/>',
+  tools: '<path d="m6 5-4 5 4 5m8-10 4 5-4 5M12 3 8 17"/>',
+  growth: '<path d="m2 15 6-6 3 3 7-8m-6 0h6v6"/>',
+  wait: '<path d="M4 3h12M4 17h12M6 3v3l8 8v3M6 17v-3l8-8V3"/>',
   relay: '<path d="M3 10c0-3 2.4-5.5 5.5-5.5H17m-3-3 3 3-3 3M17 10c0 3-2.4 5.5-5.5 5.5H3m3 3-3-3 3-3"/>',
   xray: '<path d="M2 10h4l2.5-6 3 12 2.5-6H18"/>',
   latency: '<path d="M3 15h14M5 11h3V5H5zm6 0h4V3h-4z"/>',

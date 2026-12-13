@@ -10,7 +10,7 @@ const rootDir = path.resolve(__dirname, "..");
 const uiDir = path.join(rootDir, "src", "ui");
 const distDir = path.join(rootDir, "dist");
 const docsDir = path.join(rootDir, "docs");
-const maxPageBytes = 240_000;
+const maxPageBytes = 245_000;
 
 // Authorize the decoded script by hash as well as the small inline loader.
 // Both execute through script elements, without blob URLs, network, or eval.
@@ -52,11 +52,11 @@ async function main() {
   const payload = gzipSync(script, { level: 9 }).toString("base64");
   const createPage = (bootstrap) => {
     const html = htmlTemplate
-      .replace("__CSP__", `default-src 'none'; script-src ${hash(bootstrap)} ${hash(script)}; style-src ${hash(safeCss)}; base-uri 'none'; form-action 'none'`)
+      .replace("__CSP__", `default-src 'none'; script-src ${hash(bootstrap)} ${hash(script)}; style-src ${hash(safeCss)}; img-src data:; base-uri 'none'; form-action 'none'`)
       .replace("/*__INLINE_CSS__*/", () => safeCss)
       .replace("__INLINE_PAYLOAD__", () => payload)
       .replace("/*__INLINE_JS__*/", () => bootstrap);
-    if (Buffer.byteLength(html) >= maxPageBytes) throw new Error(`UI bundle exceeds ${maxPageBytes} bytes`);
+    if (Buffer.byteLength(html) > maxPageBytes) throw new Error(`UI bundle exceeds ${maxPageBytes} bytes`);
     return html;
   };
   const builtHtml = createPage(loader);

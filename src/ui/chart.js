@@ -40,8 +40,7 @@ export function mountChart(container, cache, t) {
       const start = index === 0 ? left - 8 : (x(index - 1) + px) / 2;
       const end = index === last ? right + 8 : (px + x(index + 1)) / 2;
       const label = `${t.step} ${entry.stepIndex}, ${entry.model || t.unknown}, ${t.context} ${count(entry.totalContext)}, ${t.hitRate} ${percent(entry.cacheHitRate)}${entry.breakCause ? `, ${entry.breakCause}` : ""}`;
-      return `${labelIndices.has(index) ? `<text class="step-tick" x="${px}" y="${height - 10}" text-anchor="middle">${entry.stepIndex}</text>` : ""}
-        <g class="chart-point${timeline.length === 1 ? " only-point" : ""}">
+      return `<g class="chart-point${timeline.length === 1 ? " only-point" : ""}">
           <line class="crosshair" x1="${px}" y1="${top}" x2="${px}" y2="${bottom}"/>
           <circle class="hit-marker" cx="${px}" cy="${hit}" r="3.25"/>
           <circle class="context-marker${entry.breakCause ? " break-marker" : ""}" cx="${px}" cy="${py}" r="${entry.breakCause ? 4.4 : 3.25}"/>
@@ -50,7 +49,8 @@ export function mountChart(container, cache, t) {
     }).join("");
 
     canvas.innerHTML = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="${t.contextChart}">
-      <defs><linearGradient id="context-fill" x2="0" y2="1"><stop class="area-start" offset="0%"/><stop class="area-end" offset="100%"/></linearGradient></defs>
+      <defs><linearGradient id="context-fill" x2="0" y2="1"><stop class="area-start" offset="0%"/><stop class="area-end" offset="100%"/></linearGradient>
+        <linearGradient id="curve"><stop stop-color="var(--c-lilac)" offset="0%"/><stop offset="100%" stop-color="var(--accent)"/></linearGradient></defs>
       ${ticks}
       <text class="step-tick" x="${left - 6}" y="${top + 3}" text-anchor="end">${compact(ceiling)}</text>
       <text class="step-tick" x="${left - 6}" y="${bottom + 3}" text-anchor="end">0</text>
@@ -62,6 +62,12 @@ export function mountChart(container, cache, t) {
       <polyline class="hit-line" points="${hits}"/>
       ${markers}
     </svg>`;
+    const ruler = container.querySelector(".ruler");
+    ruler.innerHTML = `<svg viewBox="0 0 ${width} 32" width="${width}" height="32">
+      ${timeline.map((entry, index) => `<g data-tick="${index}" class="${entry.breakCause ? "cold" : ""}">
+        <path d="M${x(index)} 1v${labelIndices.has(index) ? 9 : 4}"/>
+        ${labelIndices.has(index) ? `<text x="${x(index)}" y="24" text-anchor="middle">${entry.stepIndex}</text>` : ""}
+      </g>`).join("")}</svg>`;
     tooltip.hidden = true;
     for (const target of canvas.querySelectorAll(".chart-target")) {
       const index = Number(target.dataset.point);
@@ -69,6 +75,8 @@ export function mountChart(container, cache, t) {
       const show = () => {
         canvas.querySelector(".chart-point.active")?.classList.remove("active");
         target.parentElement.classList.add("active");
+        ruler.querySelector(".active")?.classList.remove("active");
+        ruler.querySelector(`[data-tick="${index}"]`).classList.add("active");
         tooltip.innerHTML = `<strong>${t.step} ${entry.stepIndex} <span>${escape(entry.model || t.unknown)}</span></strong>
           <div>${t.context} <b>${count(entry.totalContext)}</b></div>
           <div>${t.hitRate} <b>${percent(entry.cacheHitRate)}</b></div>
@@ -80,6 +88,7 @@ export function mountChart(container, cache, t) {
       };
       const hide = () => {
         target.parentElement.classList.remove("active");
+        ruler.querySelector(".active")?.classList.remove("active");
         tooltip.hidden = true;
       };
       target.addEventListener("pointerenter", show);

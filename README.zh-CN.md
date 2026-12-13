@@ -4,7 +4,15 @@
 
 **🟢 标准沙箱（Standard Sandboxed）** · 0 `.asar` 补丁 · 0 CDP · 0 由修改客户端或使用调试端口引入的 ToS 风险 · 0 规则开销 · 0 运行时依赖
 
-找出 Antigravity 会话变慢的原因，再将工作接续到新会话。客户端补丁依赖容易变动的内部实现，大量规则会在你输入之前就占用上下文。AGY Relay 通过标准 MCP App 接口按需读取本地会话记录。
+找出 Antigravity 会话变慢的原因、按任务场景一键切换插件预设，再将工作无损接续到新会话。客户端补丁依赖容易变动的内部实现，大量规则会在你输入之前就占用上下文。AGY Relay 通过标准 MCP App 接口与官方 `agy plugin` 命令按需工作。
+
+<p align="center">
+  <img src="assets/screenshots/xray-zh.webp" alt="AGY Relay — Warm Obsidian 暖曜黑主题下的会话透视与 KV-Cache 破冰诊断" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/presets-zh.webp" alt="AGY Relay — 20K 自定义预算、自定义场景预设一键切换、撤销回执与已安装插件热开关" width="100%" />
+</p>
 
 ## 在 Antigravity 中安装
 
@@ -21,9 +29,15 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 | **会话透视** | 上下文大小、按会话 Token 数加权的 KV 缓存命中率、200K / 260K / 400K 参考线，以及缓存中断原因和预计浪费量 |
 | **耗时** | 模型等待与生成、工具执行、后台等待、最慢工具，以及上下文增长前调用的工具 |
 | **交接** | 可编辑的 Markdown，包含目标、约束、文件、命令、近期总结和可选的 Git 快照。生成时消耗 0 个 LLM Token。 |
-| **启动审计** | 预计占用的 20,000 Token 自定义预算、MCP 定义大小和 64 字符命名告警、重复技能及适合打包的散装技能 |
+| **启动与预设** | 一键开关插件、场景预设、实时更新的 20,000 Token 自定义预算、MCP 定义大小和命名告警、重复技能与散装技能分组 |
 
-演示内置两个示例会话，支持中英文切换和明暗主题。保存 HTML 文件后可直接离线打开。[打开在线演示](https://quasarforge-boy.github.io/agy-relay/)
+### v1.1.0 新功能
+
+在**启动与预设**中固定常用插件，点击 **+ 新建预设** 保存场景，随时可以编辑或重命名。**应用**会启用选中和固定的插件，停用其余插件。**撤销**可恢复上次应用前的启用列表。Relay 始终固定。
+
+一键开关通过官方命令 `agy plugin enable <目录>` 和 `agy plugin disable <目录>` 执行。Relay 不直接修改 Antigravity 的 `config.json`。预设、固定列表和一次撤销快照保存在插件数据目录的 `presets.json` 中。CLI 可通过 `AGY_RELAY_DATA_DIR` 指定数据目录。
+
+[打开中英文交互演示](https://quasarforge-boy.github.io/agy-relay/)，体验两个会话、六个插件和三个场景。可切换 **Warm Obsidian（暖曜黑）** 与 **Warm Paper（暖纸白）** 主题，保存 HTML 后也能离线使用。重新加载页面会重置演示数据。
 
 ## CLI
 
@@ -36,6 +50,13 @@ node ./bin/agy-relay.mjs cache --json
 node ./bin/agy-relay.mjs latency
 node ./bin/agy-relay.mjs handoff --max-chars 14000 --lang zh --no-git --out handoff.md
 node ./bin/agy-relay.mjs diet --json
+node ./bin/agy-relay.mjs plugin enable remotion-pack
+node ./bin/agy-relay.mjs plugin disable remotion-pack
+node ./bin/agy-relay.mjs preset save "剪视频工作台" --id video-studio --plugins remotion-pack,creative-pack --icon 🎬
+node ./bin/agy-relay.mjs preset list --json
+node ./bin/agy-relay.mjs preset apply video-studio
+node ./bin/agy-relay.mjs preset undo
+node ./bin/agy-relay.mjs preset delete video-studio
 ```
 
 ## 架构与计算口径
@@ -56,7 +77,7 @@ CLI 与通过 stdio 通信的 MCP 服务端共用同一套 Node.js 模块。它�
 
 ## 隐私与安全
 
-服务端和 CLI 在本地读取会话记录及配置。AGY Relay 不发起网络请求，不收集遥测，界面状态仅保存在内存中。可选的 Git 快照使用只读命令。演示仅使用内置数据，无法读取你的 Antigravity 会话记录。
+服务端和 CLI 在本地读取会话记录及配置。AGY Relay 不发起网络请求，不收集遥测。插件管理仅通过 CLI 和应用专用 RPC 提供。可选的 Git 快照使用只读命令。演示仅使用内置数据，无法读取你的 Antigravity 会话记录。
 
 交接默认对可识别的凭据格式进行脱敏。使用**启动新会话**前，可检查或编辑 Markdown。该操作会将预览作为新用户消息交给 Antigravity，由宿主按常规流程处理。**复制 Markdown** 会将同一份预览写入剪贴板。
 

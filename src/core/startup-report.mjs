@@ -108,6 +108,10 @@ function recommendationsFor(budget, duplicates, risks, heavyMcps, looseClusters)
 
 export function buildStartupReport({ plugins, skills, servers }) {
   const activeSkills = skills.filter(({ active }) => active);
+  const chars = new Map();
+  const mcps = new Map();
+  for (const { source, descriptionChars } of activeSkills) chars.set(source, (chars.get(source) ?? 0) + descriptionChars);
+  for (const { source } of servers) mcps.set(source, (mcps.get(source) ?? 0) + 1);
   const activeDescriptionChars = activeSkills.reduce((sum, skill) => sum + skill.descriptionChars, 0);
   const estimatedCustomizationTokens = Math.ceil(activeDescriptionChars / 4);
   const budgetPct = 100 * estimatedCustomizationTokens / tokenBudget;
@@ -144,8 +148,11 @@ export function buildStartupReport({ plugins, skills, servers }) {
   const looseClusters = looseSkillClusters(skills);
   return {
     budget,
-    plugins: plugins.map(({ directory, name, enabled, skillCount, subagentCount, ruleCount, hookCount }) => ({
+    plugins: plugins.map(({ directory, name, displayName, description, enabled, skillCount, subagentCount, ruleCount, hookCount }) => ({
       directory: safe(directory), name: safe(name), enabled, skillCount, subagentCount, ruleCount, hookCount,
+      displayName: safe(displayName || name), description: safe(description || ""),
+      mcpCount: mcps.get("plugin:" + directory) ?? 0,
+      estimatedTokens: Math.ceil((chars.get("plugin:" + directory) ?? 0) / 4),
     })),
     duplicates,
     mcpNameRisks,

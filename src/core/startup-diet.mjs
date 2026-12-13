@@ -197,6 +197,8 @@ function scanPlugins(configDir, skills, servers) {
     const plugin = {
       directory: entry.name,
       name: typeof manifest?.name === "string" && manifest.name ? manifest.name : entry.name,
+      displayName: typeof manifest?.displayName === "string" ? manifest.displayName.trim() : "",
+      description: typeof manifest?.description === "string" ? manifest.description.trim() : "",
       enabled: overrides.get(entry.name) ?? !manifest?.disabled,
       subagentCount: markdownCount(path.join(folder, "agents")),
       ruleCount: markdownCount(path.join(folder, "rules")),

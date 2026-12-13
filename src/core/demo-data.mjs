@@ -1,6 +1,7 @@
 import { auditCache } from "./cache-audit.mjs";
 import { buildHandoff } from "./handoff-format.mjs";
 import { analyzeLatency } from "./latency.mjs";
+import { emptyState, finishChange, planChange, removePreset, setPin, upsert } from "./preset-model.mjs";
 import { buildStartupReport } from "./startup-report.mjs";
 import { parseTranscriptText } from "./transcript-format.mjs";
 
@@ -33,40 +34,80 @@ function demoAnalysis(conversationId, title, records) {
   return { steps, analysis: { session, cache: auditCache(steps), latency: analyzeLatency(steps) } };
 }
 
-function demoStartup() {
-  const plugins = [
-    { directory: "workspace-tools", name: "workspace-toolkit", enabled: true,
-      skillCount: 1, subagentCount: 2, ruleCount: 1, hookCount: 0 },
-  ];
+function demoPresets() {
+  const presets = [
+    ["video-studio", "Video Studio", "剪视频工作台", "🎬", ["remotion-pack", "creative-pack"]],
+    ["minimal-coding", "Minimal Coding", "极速纯码", "⚡", ["local-agents-hub"]],
+    ["design-desk", "Design Desk", "前端设计台", "🎨", ["stitch-design-pack", "local-agents-hub"]],
+  ].map(([id, name, nameZh, icon, plugins]) => ({ id, name, nameZh, icon, plugins, updatedAt: iso(0) }));
+  return { ...emptyState(), presets };
+}
+
+function demoStartup(enabled) {
+  const plugins = [];
   const inventory = [
-    ["workspace-review", "plugin:workspace-tools", 18800],
-    ["workspace-review", "config", 18800],
-    ["arkcli-build", "agents", 10800],
-    ["arkcli-test", "agents", 10000],
-    ["remotion-render", "config", 8500],
-    ["remotion-preview", "antigravity", 7400],
-    ["markdown-format", "builtin", 1600],
-    ["markdown-format", "config", 600, false],
+    ["workspace-review", "config", 1200], ["arkcli-build", "agents", 860],
+    ["arkcli-test", "agents", 650], ["remotion-render", "config", 1280],
+    ["remotion-preview", "antigravity", 780], ["markdown-format", "builtin", 600],
   ];
+  const servers = [{
+    source: "global", pluginName: null, serverKey: "local-docs", active: true,
+    legacyServerUrl: true, schemaBytes: 8240, tools: new Set(["find_page", "read_page"]),
+  }];
+  const catalog = [
+    ["agy-relay", "AGY Relay", "Session diagnostics and handoff", 0, 0, 0, "app", 2],
+    ["local-agents-hub", "Local Agents Hub", "Workspace review and build automation", 14, 2350, 5, "project-inspector", 16],
+    ["remotion-pack", "Remotion Pack", "Video composition and rendering", 26, 4980, 2, "render", 9],
+    ["creative-pack", "Creative Pack", "Storyboard and audio production", 19, 3410, 3, "studio", 12],
+    ["stitch-design-pack", "Stitch Design Pack", "Prototypes and design systems", 22, 3680, 1, "design", 11],
+    ["hm-pack", "HarmonyOS Pack", "ArkUI development and device tests", 32, 5950, 4, "device", 21],
+  ];
+  for (const [directory, displayName, description, skillCount, tokens, subagentCount, serverKey, tools] of catalog) {
+    const active = enabled ? enabled.has(directory) : directory !== "stitch-design-pack";
+    const source = "plugin:" + directory;
+    plugins.push({ directory, displayName, description, name: directory, enabled: active, skillCount,
+      subagentCount, ruleCount: 0, hookCount: 0 });
+    for (let i = 0; i < skillCount; i++) {
+      const name = !i && directory === "local-agents-hub" ? "workspace-review" : directory + "-" + i;
+      const chars = Math.floor((i + 1) * tokens / skillCount) - Math.floor(i * tokens / skillCount);
+      inventory.push([name, source, chars * 4, active]);
+    }
+    servers.push({
+      source, pluginName: directory, serverKey, active, legacyServerUrl: false, schemaBytes: tools * 2860,
+      tools: new Set(Array.from({ length: tools }, (_, i) => !i && serverKey === "project-inspector"
+        ? "inspect_workspace_configuration_and_build_targets" : "action_" + i)),
+    });
+  }
   const skills = inventory.map(([name, source, descriptionChars, active = true]) => ({
-    name, directory: name, source, descriptionChars, active,
-    loose: source !== "builtin" && !source.startsWith("plugin:"),
-    hash: name === "workspace-review"
-      ? "9c1d1a2093bdb4669e0c204782cf25d94b24b3911b21b15b04d300bd10fe672bd"
-      : null,
+    name, directory: name, source, descriptionChars, active, loose: source !== "builtin" && !source.startsWith("plugin:"),
+    hash: name === "workspace-review" ? "9c1d1a2093bdb4669e0c204782cf25d94b24b3911b21b15b04d300bd10fe672bd" : null,
   }));
-  const servers = [
-    {
-      source: "plugin:workspace-tools", pluginName: "workspace-toolkit", serverKey: "project-inspector",
-      active: true, legacyServerUrl: false, schemaBytes: 45720,
-      tools: new Set(["list_files", "inspect_workspace_configuration_and_build_targets", "find_symbols"]),
-    },
-    {
-      source: "global", pluginName: null, serverKey: "local-docs", active: true,
-      legacyServerUrl: true, schemaBytes: 8240, tools: new Set(["find_page", "read_page"]),
-    },
-  ];
   return buildStartupReport({ plugins, skills, servers });
+}
+
+export function demoRpc({ startupAudit, presetState }, method, params = {}) {
+  const state = structuredClone(presetState);
+  const enabled = new Set(startupAudit.plugins.filter((p) => p.enabled).map((p) => p.directory));
+  const { directory, pinned, id } = params;
+  switch (method) {
+    case "get_presets": return state;
+    case "save_preset": return upsert(state, params);
+    case "delete_preset": return removePreset(state, id);
+    case "toggle_pin": return setPin(state, directory, pinned);
+    case "toggle_plugin":
+      if (!params.enabled && state.pinnedPlugins.includes(directory)) throw new Error("Plugin is pinned.");
+      if (params.enabled) enabled.add(directory);
+      else enabled.delete(directory);
+      return { ok: true, directory, enabled: params.enabled, startupAudit: demoStartup(enabled) };
+    case "apply_preset":
+    case "undo_preset": {
+      const change = planChange(state, startupAudit, id, method === "undo_preset");
+      for (const name of change.enabled) enabled.add(name);
+      for (const name of change.disabled) enabled.delete(name);
+      return finishChange(state, change, demoStartup(enabled));
+    }
+    default: throw new Error("Unknown demo action.");
+  }
 }
 
 const dashboardChecks = [
@@ -142,5 +183,6 @@ export function getDemoBundle({ conversationId = "demo-heavy", handoffOptions = 
       ...options, git: includeGit ? demoGit[active.analysis.session.conversationId] : null,
     }),
     startupAudit: demoStartup(),
+    presetState: demoPresets(),
   };
 }

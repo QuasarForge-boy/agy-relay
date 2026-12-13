@@ -4,7 +4,24 @@
 
 **🟢 Standard Sandboxed** · 0 `.asar` patches · 0 CDP · 0 ToS risk from client patching or debug-port access · 0 rule bloat · 0 runtime dependencies
 
-Find out why an Antigravity session is slowing down and carry the work into a fresh chat. Fragile client patchers depend on private internals, and rule-heavy plugins spend context before you type. AGY Relay uses the standard MCP App interface and reads local session records on demand.
+Find out why an Antigravity session is slowing down, switch plugin scenes in one click, and carry work cleanly into a fresh chat. Fragile client patchers depend on private internals, and rule-heavy plugins spend context before you type. AGY Relay uses the standard MCP App interface and official `agy plugin` controls on demand.
+
+<p align="center">
+  <img src="assets/screenshots/xray-en.webp" alt="AGY Relay — Session X-Ray and KV-Cache cold-break diagnostics in Warm Obsidian theme" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Diet &amp; Scene Presets (1-Click Plugin Switcher + Undo)</strong><br />
+      <img src="assets/screenshots/presets-en.webp" alt="AGY Relay — 20K customization budget, scene presets, undo bar, and live plugin switches" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>3-Layer Latency Waterfall &amp; Turn Metrics</strong><br />
+      <img src="assets/screenshots/latency-en.webp" alt="AGY Relay — 3-layer latency breakdown across model wait, tool execution, and async background wait" />
+    </td>
+  </tr>
+</table>
 
 ## Install in Antigravity
 
@@ -21,9 +38,15 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 | **X-Ray** | Context size, session-weighted KV-cache hit rate, 200K / 260K / 400K guide lines, and the causes and estimated waste of cold breaks |
 | **Latency** | Model wait and generation, tool execution, background wait, slow tools, and the preceding tools associated with context growth |
 | **Handoff** | Editable Markdown with goals, constraints, files, commands, recent summaries, and an optional Git snapshot. Generation uses zero LLM tokens. |
-| **Diet** | The estimated 20,000-token customization budget, MCP schema size and 64-character name alerts, duplicate skills, and candidates for native plugin packs |
+| **Diet & Presets** | One-click plugin switches, scene presets, a live 20,000-token budget, MCP schema sizes and name alerts, duplicate skills, and loose skill groups |
 
-The demo comes with two sample sessions. Switch between English and Simplified Chinese, toggle the theme, or save the page as a single HTML file and open it offline. [Launch the live demo](https://quasarforge-boy.github.io/agy-relay/)
+### New in v1.1.0
+
+In **Diet & Presets**, pin plugins you always need, then choose **+ New Preset** to save a named scene. Edit or rename it anytime. **Apply** enables the selected and pinned plugins and disables the rest. **Undo** restores the enabled set from before the last application. Relay always stays pinned.
+
+Live switches use the official `agy plugin enable <dir>` and `agy plugin disable <dir>` commands. Relay never edits Antigravity’s `config.json`. Presets, pins, and one undo snapshot live in `presets.json` under the plugin data directory. Set `AGY_RELAY_DATA_DIR` to use a custom directory with the CLI.
+
+[Try the bilingual demo](https://quasarforge-boy.github.io/agy-relay/) with two sessions, six plugins, and three scenes. Switch between **Warm Obsidian** and **Warm Paper** or save the HTML for offline use. Demo changes reset on page reload.
 
 ## CLI
 
@@ -36,6 +59,13 @@ node ./bin/agy-relay.mjs cache --json
 node ./bin/agy-relay.mjs latency
 node ./bin/agy-relay.mjs handoff --max-chars 14000 --lang en --no-git --out handoff.md
 node ./bin/agy-relay.mjs diet --json
+node ./bin/agy-relay.mjs plugin enable remotion-pack
+node ./bin/agy-relay.mjs plugin disable remotion-pack
+node ./bin/agy-relay.mjs preset save "Video Studio" --plugins remotion-pack,creative-pack --icon 🎬
+node ./bin/agy-relay.mjs preset list --json
+node ./bin/agy-relay.mjs preset apply video-studio
+node ./bin/agy-relay.mjs preset undo
+node ./bin/agy-relay.mjs preset delete video-studio
 ```
 
 ## Architecture and measurements
@@ -56,7 +86,7 @@ Latency counts overlapping tool intervals once in the per-turn totals, tracks ba
 
 ## Privacy and security
 
-The server and CLI read transcripts and configuration locally. AGY Relay makes no network calls, collects no telemetry, and keeps UI state in memory. Optional Git snapshots use read-only commands. The demo uses bundled sample data and has no access to your Antigravity records.
+The server and CLI read transcripts and configuration locally. AGY Relay makes no network calls and collects no telemetry. Plugin controls are available through the CLI and app-only RPCs. Optional Git snapshots use read-only commands. The demo uses bundled sample data and has no access to your Antigravity records.
 
 Handoff redacts recognized credential patterns by default. Review the editable Markdown before using **Launch New Chat**, which sends the preview to Antigravity as a new user message and is subject to the host’s normal model processing. **Copy Markdown** copies that same preview to your clipboard.
 

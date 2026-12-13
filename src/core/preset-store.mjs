@@ -1,0 +1,41 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { resolvePaths } from "./paths.mjs";
+import { emptyState, safeDirectory, SELF_PLUGIN_ID } from "./preset-model.mjs";
+
+const directoryList = (value) => Array.isArray(value) && value.every(safeDirectory);
+
+export function loadPresetState({ paths } = {}) {
+  const file = path.join(resolvePaths(paths).dataDir, "presets.json");
+  let state;
+  try {
+    state = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT" || error instanceof SyntaxError) return emptyState();
+    throw error;
+  }
+  if (state?.schemaVersion !== 1 || !Array.isArray(state.presets)) return emptyState();
+  const presets = state.presets.filter((preset) =>
+    typeof preset?.id === "string" && preset.id && typeof preset.name === "string" &&
+    preset.name.trim() && directoryList(preset.plugins));
+  const pins = Array.isArray(state.pinnedPlugins) ? state.pinnedPlugins.filter(safeDirectory) : [];
+  return {
+    schemaVersion: 1, presets, pinnedPlugins: [...new Set([SELF_PLUGIN_ID, ...pins])],
+    activePresetId: presets.some((p) => p.id === state.activePresetId) ? state.activePresetId : null,
+    lastSnapshot: directoryList(state.lastSnapshot?.enabledPlugins) ? state.lastSnapshot : null,
+  };
+}
+
+export function persist(paths, result) {
+  const { dataDir } = resolvePaths(paths);
+  mkdirSync(dataDir, { recursive: true });
+  const temp = path.join(dataDir, randomUUID() + ".tmp");
+  try {
+    writeFileSync(temp, JSON.stringify(result.presetState, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    renameSync(temp, path.join(dataDir, "presets.json"));
+  } finally {
+    rmSync(temp, { force: true });
+  }
+  return result;
+}

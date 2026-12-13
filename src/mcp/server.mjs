@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { getDemoBundle } from "../core/demo-data.mjs";
 import { generateHandoff, redactSecretsText } from "../core/handoff.mjs";
+import { togglePlugin } from "../core/plugin-control.mjs";
+import { applyPreset, deletePreset, loadPresetState, savePreset, togglePinnedPlugin, undoLastPreset } from "../core/presets.mjs";
 import { analyzeSession, listSessions } from "../core/sessions.mjs";
 import { auditStartup } from "../core/startup-diet.mjs";
 
@@ -14,7 +16,8 @@ const { version } = JSON.parse(readFileSync(path.join(rootDir, "package.json"), 
 const protocolVersions = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const tabs = ["xray", "latency", "handoff", "diet"];
 const languages = ["en", "zh"];
-const rpcMethods = ["list_sessions", "analyze_session", "generate_handoff", "audit_startup", "get_demo_bundle"];
+const rpcMethods = ["list_sessions", "analyze_session", "generate_handoff", "audit_startup", "get_demo_bundle",
+  "toggle_plugin", "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset"];
 const resource = {
   uri: "ui://agy-relay/app.html",
   name: "AGY Relay",
@@ -45,7 +48,7 @@ const toolDefinitions = [
   },
   {
     name: "relay_rpc",
-    description: "Load AGY Relay session, handoff, startup audit, and demo data.",
+    description: "Load Relay data and manage installed plugins and scene presets from the app.",
     inputSchema: {
       type: "object",
       properties: {
@@ -124,9 +127,12 @@ function limitSnapshot(result) {
   if (Buffer.byteLength(JSON.stringify(result)) < 499_000) return result;
   for (let limit = 256; limit >= 1; limit = Math.floor(limit / 2)) {
     const compact = { ...result, structuredContent: compactSnapshot(result.structuredContent, limit) };
+    // Never let transcript trimming silently remove plugins from an editable preset.
+    compact.structuredContent.presetState = result.structuredContent.presetState;
+    compact.structuredContent.startupAudit.plugins = result.structuredContent.startupAudit.plugins;
     if (Buffer.byteLength(JSON.stringify(compact)) < 499_000) return compact;
   }
-  return { ...result, structuredContent: compactSnapshot(result.structuredContent, 0) };
+  return { ...result, structuredContent: { ...compactSnapshot(result.structuredContent, 0), reloadDiet: true } };
 }
 
 function errorResponse(id, code, message) {
@@ -137,7 +143,7 @@ function safeMessage(error) {
   return redactSecretsText(error instanceof Error ? error.message : "Request failed").text;
 }
 
-export function createRelayMcpRuntime({ paths, appHtml } = {}) {
+export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
   async function relayRpc(args) {
     const method = oneOf(args.method, rpcMethods, "method");
     const params = optionsObject(args.params === undefined ? {} : args.params);
@@ -158,6 +164,20 @@ export function createRelayMcpRuntime({ paths, appHtml } = {}) {
         });
       case "audit_startup":
         return auditStartup({ paths });
+      case "toggle_plugin":
+        return togglePlugin(params.directory, boolean(params.enabled, "enabled"), { paths, runner });
+      case "get_presets":
+        return loadPresetState({ paths });
+      case "save_preset":
+        return savePreset({ paths, id: params.id, name: params.name, icon: params.icon, plugins: params.plugins });
+      case "delete_preset":
+        return deletePreset({ paths, id: params.id });
+      case "toggle_pin":
+        return togglePinnedPlugin({ paths, directory: params.directory, pinned: boolean(params.pinned, "pinned") });
+      case "apply_preset":
+        return applyPreset({ paths, id: params.id, runner });
+      case "undo_preset":
+        return undoLastPreset({ paths, runner });
       case "get_demo_bundle":
         return getDemoBundle();
     }
@@ -175,7 +195,8 @@ export function createRelayMcpRuntime({ paths, appHtml } = {}) {
     const summary = lang === "zh"
       ? "AGY Relay 已打开。发现 " + sessions.length + " 个会话，自定义预算已使用 " + budget.budgetPct.toFixed(1) + "%。"
       : "AGY Relay opened. " + sessions.length + " recent sessions, " + budget.budgetPct.toFixed(1) + "% of customization budget used.";
-    return limitSnapshot(textResult(summary, { tab, lang, sessions, activeAnalysis, startupAudit }));
+    const presetState = loadPresetState({ paths });
+    return limitSnapshot(textResult(summary, { tab, lang, sessions, activeAnalysis, startupAudit, presetState }));
   }
 
   async function callTool(params) {
@@ -248,7 +269,10 @@ export function createRelayMcpRuntime({ paths, appHtml } = {}) {
 }
 
 async function runStdio() {
-  const runtime = createRelayMcpRuntime();
+  const args = process.argv.slice(2);
+  const index = args.indexOf("--data-dir");
+  const dataDir = index >= 0 ? args[index + 1] : args.find((arg) => arg.startsWith("--data-dir="))?.slice(11);
+  const runtime = createRelayMcpRuntime({ paths: { dataDir } });
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of lines) {
     if (!line.trim()) continue;
