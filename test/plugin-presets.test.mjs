@@ -155,7 +155,8 @@ test("CLI subcommands use the fixture agy executable and MCP honors both --data-
   const env = { ...process.env, AGY_RELAY_DATA_DIR: paths.dataDir, AGY_RELAY_AGY_DIR: paths.agyDir,
     AGY_RELAY_CONFIG_DIR: paths.configDir, AGY_RELAY_AGENTS_DIR: paths.agentsDir, RELAY_LOG: log };
   for (const key of Object.keys(env)) if (key.toLowerCase() === "path") delete env[key];
-  env.PATH = win ? bin + path.delimiter + path.join(env.SystemRoot, "System32") : bin;
+  const sysRoot = process.env.SystemRoot || process.env.SYSTEMROOT || "C:\\Windows";
+  env.PATH = win ? bin + path.delimiter + path.join(sysRoot, "System32") : bin;
   const run = (file, args, input) => {
     const child = spawnSync(process.execPath, [fileURLToPath(new URL("../" + file, import.meta.url)), ...args],
       { env, input, encoding: "utf8", timeout: 10000 });
