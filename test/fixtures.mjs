@@ -4,7 +4,13 @@ import path from "node:path";
 
 export function tempWorkspace(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), "agy-relay-test-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => {
+    try {
+      rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
+    } catch (error) {
+      if (!["EBUSY", "ENOTEMPTY", "EPERM"].includes(error?.code)) throw error;
+    }
+  });
   const paths = {
     agyDir: path.join(root, "antigravity"),
     configDir: path.join(root, "config"),

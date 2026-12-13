@@ -1,6 +1,6 @@
 # AGY Relay
 
-[简体中文](README.zh-CN.md) · [Live Interactive Demo](https://quasarforge-boy.github.io/agy-relay/)
+[简体中文](README.zh-CN.md) · [Live Interactive Demo](https://quasarforge-boy.github.io/agy-relay/) · [![CI](https://github.com/QuasarForge-boy/agy-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/QuasarForge-boy/agy-relay/actions/workflows/ci.yml) · [![Release](https://img.shields.io/github/v/release/QuasarForge-boy/agy-relay?style=flat-square)](https://github.com/QuasarForge-boy/agy-relay/releases) · ![Node.js >=20](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=flat-square) · [![MIT License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
 **🟢 Standard Sandboxed** · 0 `.asar` patches · 0 CDP · 0 ToS risk from client patching or debug-port access · 0 rule bloat · 0 runtime dependencies
 
