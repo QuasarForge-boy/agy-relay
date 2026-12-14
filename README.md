@@ -41,7 +41,13 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 | **Diet & Presets** | Categorized compact plugin cards (descriptions collapsed by default), workspace-aware scene recommendations, JSON preset export/import, one-click switches, and 20K budget diagnostics |
 | **Digest** | 7-day / 30-day session trends, cold-break cause share, top sessions by context, Markdown export, and sanitized 1200×630 PNG report cards |
 
-### New in v1.2.0
+### New in v1.3.0
+
+- **Curated Starter Templates (`presets/catalog.json`)**: Open **✨ Templates** in **Diet & Presets** to pick from 6 built-in bilingual starter scenes (`Minimal Coding`, `Frontend & UI Studio`, `Google Workspace Office`, `Video & 3D Studio`, `Mobile & HarmonyOS`, `Web Audit & Debug`). Each template automatically adapts to the plugins installed on your machine—skipping missing ones gracefully—and credits community contributors (`@github-handle`) right in the card.
+- **Switch & Relay Workflow**: Click the **🔁 Switch & Relay** icon on any scene card to apply that scene's plugins, immediately switch to **Handoff**, and generate a fresh 0-LLM redacted handoff so you can **Launch New Chat** with a clean KV-Cache.
+- **Open Community Contributions**: Want your workflow template included in AGY Relay? Add an entry to [`presets/catalog.json`](presets/catalog.json) via PR (CI validates schema, safety, and zero local paths automatically) or use the [Scene Preset Submission Issue Form](.github/ISSUE_TEMPLATE/preset-submission.yml). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Included since v1.2.0
 
 - **Categorized Compact Plugin Deck**: Plugins auto-group by domain (`Core`, `Dev`, `Office`, `Creative`, `Browser`, `Other`) with status/category filter chips, search, flat/grouped toggle, and descriptions collapsed by default (click any title or `ⓘ` to inspect details).
 - **Workspace-Aware Scene Recommendations + Preset JSON Export/Import**: Attach optional `matchers` (e.g. `oh-package.json5`, `remotion.config.*`, `tailwind.config.*`) to any preset. Relay reads only level-1 workspace entries and suggests the right scene—never auto-toggling plugins without your click. Export clean JSON bundles (no local paths or snapshots) and merge-import safely.
@@ -73,6 +79,8 @@ node ./bin/agy-relay.mjs preset import presets.json
 node ./bin/agy-relay.mjs preset apply video-studio
 node ./bin/agy-relay.mjs preset undo
 node ./bin/agy-relay.mjs preset delete video-studio
+node ./bin/agy-relay.mjs catalog list
+node ./bin/agy-relay.mjs catalog add frontend-studio --apply
 node ./bin/agy-relay.mjs digest --days 7 --md --lang en
 ```
 

@@ -10,7 +10,7 @@ const rootDir = path.resolve(__dirname, "..");
 const uiDir = path.join(rootDir, "src", "ui");
 const distDir = path.join(rootDir, "dist");
 const docsDir = path.join(rootDir, "docs");
-const maxPageBytes = 245_000;
+const maxPageBytes = 265_000;
 
 // Authorize the decoded script by hash as well as the small inline loader.
 // Both execute through script elements, without blob URLs, network, or eval.

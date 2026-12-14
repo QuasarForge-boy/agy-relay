@@ -110,10 +110,14 @@ const select = (name, label, options, value) => `<label class="field"><span>${la
 const toggle = (name, label, value) => `<label class="toggle"><span>${label}</span><input type="checkbox" name="${name}" ${value ? "checked" : ""}><i aria-hidden="true"></i></label>`;
 
 export function handoffView(state, t, unavailable) {
-  const { handoff, handoffOptions: opts, draft, handoffLoading, handoffError } = state;
+  const { handoff, handoffOptions: opts, draft, handoffLoading, handoffError, relayBanner } = state;
   const hasDraft = Boolean(draft.trim()) && !handoffLoading;
   const fallback = unavailable ? `<p class="action-hint">${unavailable}</p>` : "";
-  return `${handoff ? `<section class="savings">
+  const banner = relayBanner ? `<div class="rec-banner relay-ready" role="status">
+    <div class="rec-copy">${icon("relay")}<span><strong>${escape(relayBanner)}</strong> · ${t.relayDone}</span></div>
+    <button type="button" class="button icon-button" id="dismiss-relay" title="${t.dismiss}" aria-label="${t.dismiss}">${icon("close")}</button>
+  </div>` : "";
+  return `${banner}${handoff ? `<section class="savings">
     <div class="savings-label">${icon("spark")}${t.savings}</div>
     <div class="savings-value">${compact(handoff.beforeTokens)} <span>→</span> <strong>${compact(handoff.afterTokens)}</strong> <small>${t.tokens}</small></div>
     <div class="badges">${badge(`${t.save} ${fixed(handoff.savedPercent)}%`, "green")}${badge(t.zero)}${badge(`${count(handoff.redactionCount)} ${t.redacted}`)}</div>

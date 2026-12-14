@@ -1,4 +1,5 @@
 import { auditCache, evaluateAlert } from "./cache-audit.mjs";
+import { buildPresetFromTemplate, resolveCatalog } from "./catalog-model.mjs";
 import { digestAccumulator } from "./digest-model.mjs";
 import { buildHandoff } from "./handoff-format.mjs";
 import { analyzeLatency } from "./latency.mjs";
@@ -42,6 +43,69 @@ function demoAnalysis(conversationId, title, records) {
     session, workspaceLabel, stepCount: steps.length, cache, alert: evaluateAlert(cache), latency: analyzeLatency(steps),
   } };
 }
+
+// Offline mirror of presets/catalog.json for browsers and Node 20 without JSON imports.
+// test/catalog.test.mjs compares every field with the canonical catalog.
+const demoCatalog = {
+  schemaVersion: 1,
+  updatedAt: "2026-12-14",
+  templates: [
+    {
+      id: "minimal-coding", icon: "⚡", name: "Minimal Coding", nameZh: "极速纯码",
+      description: "Keep local coding agents and pinned tools available while you edit, test, and review code.",
+      descriptionZh: "保留本地编程助手和已固定的工具，专注于写代码、跑测试和代码审查。",
+      author: "@QuasarForge-boy", tags: ["coding", "minimal", "agents"],
+      plugins: ["local-agents-hub"],
+      categories: ["core"], matchers: [],
+      workflowHint: "diet_minimal",
+    },
+    {
+      id: "frontend-studio", icon: "🎨", name: "Frontend & UI Studio", nameZh: "前端视觉设计台",
+      description: "Turn a design into components, then check layout, spacing, and responsive behavior in the browser.",
+      descriptionZh: "将设计稿拆成组件，在浏览器中检查布局、间距和不同屏幕尺寸下的显示效果。",
+      author: "@QuasarForge-boy", tags: ["frontend", "design", "tailwind"],
+      plugins: ["stitch-design-pack", "qiaomu-ui-learn", "chrome-devtools-plugin", "local-agents-hub"],
+      categories: ["creative", "browser"], matchers: ["tailwind.config.*", "vite.config.*", "next.config.*"],
+      workflowHint: "switch_and_relay",
+    },
+    {
+      id: "google-office", icon: "📄", name: "Google Workspace Office", nameZh: "办公文档套件",
+      description: "Gather notes from Drive and Gmail, summarize figures in Sheets, and prepare slides for your next meeting.",
+      descriptionZh: "从云端硬盘和邮件中收集资料，用表格汇总数据，为下次会议准备演示文稿。",
+      author: "@QuasarForge-boy", tags: ["office", "documents", "meetings"],
+      plugins: ["gdocs", "gdrive", "gmail", "gslides", "gsheets", "gcalendar", "office-pack"],
+      categories: ["office"], matchers: [],
+      workflowHint: "switch_and_relay",
+    },
+    {
+      id: "video-3d-studio", icon: "🎬", name: "Video & 3D Studio", nameZh: "视频与三维创作",
+      description: "Prepare 3D assets, sequence shots in Remotion, and preview timing before the final render.",
+      descriptionZh: "准备三维素材，在 Remotion 中编排镜头，渲染前预览画面节奏。",
+      author: "@QuasarForge-boy", tags: ["video", "3d", "remotion"],
+      plugins: ["remotion-pack", "creative-pack"],
+      categories: ["creative"], matchers: ["remotion.config.*", "*.blend"],
+      workflowHint: "switch_and_relay",
+    },
+    {
+      id: "mobile-harmony", icon: "📱", name: "Mobile & HarmonyOS", nameZh: "移动与鸿蒙开发",
+      description: "Build HarmonyOS and Android apps, run device tests, and investigate failures from the command line.",
+      descriptionZh: "构建鸿蒙和 Android 应用，运行真机测试，并通过命令行排查故障。",
+      author: "@QuasarForge-boy", tags: ["mobile", "harmonyos", "android"],
+      plugins: ["hm-pack", "arkcli-pack", "android-cli-plugin", "local-agents-hub"],
+      categories: ["dev"], matchers: ["oh-package.json5", "build-profile.json5", "AndroidManifest.xml"],
+      workflowHint: "switch_and_relay",
+    },
+    {
+      id: "web-debug-audit", icon: "🔍", name: "Web Audit & Debug", nameZh: "浏览器调试排障",
+      description: "Reproduce browser bugs, inspect network requests and console errors, and verify fixes with Playwright.",
+      descriptionZh: "复现浏览器问题，检查网络请求和控制台错误，用 Playwright 验证修复效果。",
+      author: "@QuasarForge-boy", tags: ["browser", "debug", "playwright"],
+      plugins: ["chrome-devtools-plugin", "cdp-pack"],
+      categories: ["browser"], matchers: ["playwright.config.*"],
+      workflowHint: "switch_and_relay",
+    },
+  ],
+};
 
 function demoPresets() {
   const presets = [
@@ -140,7 +204,25 @@ export function demoRpc({ startupAudit, presetState, activeAnalysis, sessionId }
   const enabled = new Set(startupAudit.plugins.filter((p) => p.enabled).map((p) => p.directory));
   const { directory, pinned, id } = params;
   const conversationId = params.conversationId ?? sessionId ?? activeAnalysis?.session.conversationId ?? "demo-heavy";
+  function changePreset(presetId, undo = false) {
+    const change = planChange(state, startupAudit, presetId, undo);
+    for (const name of change.enabled) enabled.add(name);
+    for (const name of change.disabled) enabled.delete(name);
+    return finishChange(state, change, demoStartup(enabled));
+  }
   switch (method) {
+    case "get_catalog": return resolveCatalog(demoCatalog, startupAudit, state);
+    case "install_catalog_preset": {
+      const { templateId } = params;
+      const view = resolveCatalog(demoCatalog, startupAudit, state);
+      const template = view.templates.find((item) => item.id === templateId);
+      const saved = upsert(state, buildPresetFromTemplate(template, params));
+      const result = params.apply === true ? changePreset(saved.preset.id) : { ok: true, ...saved, startupAudit };
+      return {
+        ...result, templateId, matchedPlugins: template.matchedPlugins, missingPlugins: template.missingPlugins,
+        catalog: resolveCatalog(demoCatalog, result.startupAudit, state),
+      };
+    }
     case "match_workspace": return demoRecommendation(conversationId, state, startupAudit);
     case "poll_session_delta": return demoDelta({ ...params, conversationId });
     case "get_digest": return demoDigest(demoSessions().map((s) => s.analysis), params);
@@ -156,13 +238,8 @@ export function demoRpc({ startupAudit, presetState, activeAnalysis, sessionId }
       if (params.enabled) enabled.add(directory);
       else enabled.delete(directory);
       return { ok: true, directory, enabled: params.enabled, startupAudit: demoStartup(enabled) };
-    case "apply_preset":
-    case "undo_preset": {
-      const change = planChange(state, startupAudit, id, method === "undo_preset");
-      for (const name of change.enabled) enabled.add(name);
-      for (const name of change.disabled) enabled.delete(name);
-      return finishChange(state, change, demoStartup(enabled));
-    }
+    case "apply_preset": return changePreset(id);
+    case "undo_preset": return changePreset(id, true);
     default: throw new Error("Unknown demo action.");
   }
 }

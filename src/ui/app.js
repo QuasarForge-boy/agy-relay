@@ -19,6 +19,7 @@ const queryLang = query.get("lang");
 const lang = knownLang(queryLang) ? queryLang : /^zh(?:-|$)/i.test(navigator.language) ? "zh" : "en";
 const state = {
   presetState: null, draftPreset: null, pending: "", confirmDelete: null, feedback: null,
+  catalog: null, catalogOpen: null, relayBanner: "",
   workspaceRec: null, dismissedRec: "", importOpen: false, importDraft: "",
   pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
   live: false, liveCursor: null, dismissedAlert: "",
@@ -213,6 +214,16 @@ async function refreshRecommendation() {
   }
 }
 
+async function refreshCatalog() {
+  try {
+    state.catalog = demo
+      ? demoRpc(state, "get_catalog")
+      : connected ? await rpc("get_catalog") : null;
+  } catch {
+    state.catalog = null;
+  }
+}
+
 async function loadDigest(days = state.digestDays) {
   state.digestDays = days;
   if (demo) {
@@ -314,6 +325,7 @@ function loadDemo(conversationId = state.sessionId || "demo-heavy") {
   state.liveCursor = null;
   state.dismissedAlert = "";
   state.workspaceRec = demoRpc(state, "match_workspace", { conversationId: state.sessionId });
+  state.catalog = demoRpc(state, "get_catalog");
   state.digest = demoRpc(state, "get_digest", { days: state.digestDays });
   setHandoff(bundle.handoffPreview);
   render();
@@ -349,7 +361,7 @@ async function loadHost({ sessionId, onlySession = false } = {}) {
     if (revision !== loadRevision) return;
     state.sessionId = conversationId ?? "";
     state.analysis = analysis;
-    await refreshRecommendation();
+    await Promise.all([refreshRecommendation(), refreshCatalog()]);
   } catch (error) {
     if (revision === loadRevision) state.error = error.message;
   } finally {
@@ -371,7 +383,7 @@ async function connectHost() {
   state.loading = true;
   state.error = "";
   render();
-  app = new App({ name: "AGY Relay", version: "1.2.0" });
+  app = new App({ name: "AGY Relay", version: "1.3.0" });
   app.ontoolinput = ({ arguments: args = {} }) => {
     toolInput = args;
     if (!userLang) setLanguage(args.lang);
@@ -402,7 +414,7 @@ async function connectHost() {
     state.error = "";
     if (reloadDiet && connected) return void loadHost({ sessionId: state.sessionId || undefined });
     render();
-    void refreshRecommendation().then(() => render());
+    void Promise.all([refreshRecommendation(), refreshCatalog()]).then(() => render());
     if (state.tab === "handoff") void generateHandoff();
     if (state.tab === "digest") void loadDigest();
   };
@@ -413,7 +425,7 @@ async function connectHost() {
     applyContext(app.getHostContext());
     if (!snapshotReceived || reloadDiet) await loadHost({ sessionId: toolInput?.conversationId });
     else {
-      await refreshRecommendation();
+      await Promise.all([refreshRecommendation(), refreshCatalog()]);
       render();
       if (state.tab === "handoff" && !state.handoff) void generateHandoff();
       if (state.tab === "digest" && !state.digest) void loadDigest();
@@ -575,6 +587,7 @@ async function changePlugins(method, params) {
   const result = demo ? demoRpc(state, method, params) : await rpc(method, params);
   if (result.startupAudit) state.startupAudit = result.startupAudit;
   if (result.presetState) state.presetState = result.presetState;
+  if (result.catalog) state.catalog = result.catalog;
   if (result.ok === false) {
     state.feedback = null;
     throw new Error([result.message, result.fallbackCommand].filter(Boolean).join(" · "));
@@ -594,15 +607,16 @@ async function mutate(method, params = {}) {
     }
     const result = await changePlugins(method, params);
     if (method === "save_preset" || (method === "delete_preset" && state.draftPreset?.id === params.id)) state.draftPreset = null;
-    if (method === "apply_preset") {
+    if (method === "apply_preset" || (method === "install_catalog_preset" && params.apply)) {
       const { enabled, disabled, beforeBudgetPct, afterBudgetPct } = result;
-      state.feedback = { enabled, disabled, beforeBudgetPct, afterBudgetPct };
+      if (enabled && disabled) state.feedback = { enabled, disabled, beforeBudgetPct, afterBudgetPct };
     }
+    if (method === "install_catalog_preset" && !params.apply) notify(tr().catalogInstalled);
     if (method === "undo_preset") {
       state.feedback = null;
       notify(tr().undone);
     }
-    await refreshRecommendation();
+    await Promise.all([refreshRecommendation(), result.catalog ? Promise.resolve() : refreshCatalog()]);
     return result;
   } catch (error) {
     notify(error.message);
@@ -646,6 +660,33 @@ byId("panel").addEventListener("click", async (event) => {
   } else if (target.id === "dismiss-rec") {
     state.dismissedRec = state.workspaceRec?.recommendedPresetId || "1";
     render();
+  } else if (target.id === "dismiss-relay") {
+    state.relayBanner = "";
+    render();
+  } else if (target.id === "toggle-catalog" || target.id === "close-catalog") {
+    const currentlyOpen = state.catalogOpen ?? (!state.presetState?.presets?.length && Boolean(state.catalog?.templates?.length));
+    state.catalogOpen = target.id === "close-catalog" ? false : !currentlyOpen;
+    if (state.catalogOpen) {
+      state.draftPreset = null;
+      state.importOpen = false;
+    }
+    render();
+  } else if (data.catalogAdd || data.catalogApply) {
+    const templateId = data.catalogAdd || data.catalogApply;
+    void mutate("install_catalog_preset", { templateId, lang: state.lang, apply: Boolean(data.catalogApply) });
+  } else if (data.relayApply) {
+    const preset = state.presetState?.presets?.find((p) => p.id === data.relayApply);
+    const title = preset ? (state.lang === "zh" && preset.nameZh ? preset.nameZh : preset.name) : data.relayApply;
+    const res = await mutate("apply_preset", { id: data.relayApply });
+    if (res?.ok !== false) {
+      state.relayBanner = title;
+      userTab = true;
+      state.tab = "handoff";
+      clearHandoff();
+      render();
+      void generateHandoff();
+      notify(tr().relayDone);
+    }
   } else if (data.pfilter) {
     state.pluginFilter = data.pfilter;
     render();

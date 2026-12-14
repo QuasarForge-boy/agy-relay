@@ -41,7 +41,13 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 | **启动与预设** | 按领域自动分类且默认收起简介的紧凑插件卡片、工作区智能场景推荐、预设 JSON 导入/导出、一键热开关与 20K 预算体检 |
 | **周报** | 近 7 天 / 30 天跨会话缓存趋势、破冰原因占比、高上下文会话排行、Markdown 周报与 1200×630 脱敏战报 PNG 导出 |
 
-### v1.2.0 新功能
+### v1.3.0 新功能
+
+- **官方与社区精选预设模板库（`presets/catalog.json`）**：在「启动与预设」中点击 **✨ 模板库**，开箱即选 6 套双语常用场景（极速纯码 / 前端视觉设计台 / 办公文档套件 / 视频与三维创作 / 移动与鸿蒙开发 / 浏览器调试排障）。模板自动适配你本机已装插件（未装自动安全跳过或按领域兜底），并直接署名展示贡献者 `@github-id`。
+- **「切场并交接」黄金闭环工作流**：点击任意场景卡片上的 **🔁 切场并交接** 图标，一键完成「应用该场景插件 → 跳转交接页生成最新 0-LLM 脱敏交接包 → 提醒点击启动新会话」，彻底避免旧会话中途切插件导致 KV-Cache 前缀打穿。
+- **零门槛社区共创**：欢迎把你的高效工作流分享给更多 Antigravity 开发者！只需向 [`presets/catalog.json`](presets/catalog.json) 追加 10 行 JSON 提 PR（CI 自动完成格式与安全校验），或直接填写[场景预设投稿表单](.github/ISSUE_TEMPLATE/preset-submission.yml)，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+### v1.2.0 核心能力
 
 - **插件智能分类与紧凑折叠卡片**：按领域自动分组（核心代理 / 开发平台 / 办公协作 / 创意设计 / 浏览调试 / 其他），支持状态/领域胶囊筛选、关键词搜索与分组/平铺切换；插件简介默认收起保持卡片齐整，点击标题或 `ⓘ` 按需展开详情与目录名。
 - **工作区智能场景推荐 + 预设 JSON 导入/导出**：支持为预设配置可选匹配特征（如 `oh-package.json5`、`remotion.config.*`、`tailwind.config.*`），仅非递归探测工作区一级目录文件，命中后在顶部轻提示一键切换（绝不静默自动开关插件）；支持导出脱敏预设 JSON（不含本机路径与撤销快照）与安全合并导入。
@@ -73,6 +79,8 @@ node ./bin/agy-relay.mjs preset import presets.json
 node ./bin/agy-relay.mjs preset apply video-studio
 node ./bin/agy-relay.mjs preset undo
 node ./bin/agy-relay.mjs preset delete video-studio
+node ./bin/agy-relay.mjs catalog list
+node ./bin/agy-relay.mjs catalog add frontend-studio --lang zh --apply
 node ./bin/agy-relay.mjs digest --days 7 --md --lang zh
 ```
 

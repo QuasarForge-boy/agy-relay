@@ -1,0 +1,55 @@
+name: Scene Preset Submission / 场景预设投稿
+description: Suggest a reusable Antigravity plugin scene preset for presets/catalog.json (no Git PR required!)
+title: "[Preset]: "
+labels: ["preset-catalog", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a plugin scene you use in Antigravity! Approved presets are added to `presets/catalog.json` with your `@github-handle` credited inside AGY Relay.
+  - type: input
+    id: preset-name
+    attributes:
+      label: Preset Name (EN / 中文)
+      placeholder: "Python Data Lab / Python 数据实验台"
+    validations:
+      required: true
+  - type: input
+    id: icon
+    attributes:
+      label: Icon Emoji
+      placeholder: "🧪"
+    validations:
+      required: true
+  - type: input
+    id: plugins
+    attributes:
+      label: Recommended Plugin Directories (comma-separated)
+      description: Plugin directory names installed under `~/.gemini/config/plugins/`.
+      placeholder: "local-agents-hub, supabase"
+    validations:
+      required: true
+  - type: dropdown
+    id: categories
+    attributes:
+      label: Fallback Categories (for users with different plugin names)
+      multiple: true
+      options:
+        - core
+        - dev
+        - office
+        - creative
+        - browser
+        - other
+  - type: input
+    id: matchers
+    attributes:
+      label: Workspace Root Matchers (optional, comma-separated)
+      placeholder: "pyproject.toml, requirements.txt"
+  - type: textarea
+    id: description
+    attributes:
+      label: Why this scene helps / 适用场景说明
+      placeholder: "Keeps startup budget low when working on Python / ML repos..."
+    validations:
+      required: true

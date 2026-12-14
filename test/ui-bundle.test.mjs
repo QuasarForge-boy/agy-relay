@@ -16,7 +16,7 @@ const hash = (text) => `'sha256-${createHash("sha256").update(text).digest("base
 for (const file of files) {
   test(`${file} is a complete, self-contained MCP App document`, () => {
     const bytes = readFileSync(new URL(`../${file}`, import.meta.url));
-    assert.ok(bytes.length <= 245_000, `${file} takes ${bytes.length} bytes`);
+    assert.ok(bytes.length <= 265_000, `${file} takes ${bytes.length} bytes`);
     const html = bytes.toString("utf8").replace(/\r\n?/g, "\n");
     assert.match(html, /^<!doctype html>\s*<html\b[^>]*>\s*<head>[^]*<\/head>\s*<body>[^]*<\/body>\s*<\/html>\s*$/i);
     assert.match(html, /<title>AGY Relay<\/title>/);
@@ -44,7 +44,8 @@ for (const file of files) {
     assert.doesNotThrow(() => new Script(sdkBundle));
     for (const key of ["copy-id", "prev-session", "next-session", "live-toggle", "toggle_plugin", "get_presets", "save_preset",
       "delete_preset", "toggle_pin", "apply_preset", "undo_preset", "match_workspace", "poll_session_delta", "get_digest",
-      "export_presets", "import_presets", "preset-form", "undo-preset", "data-toggle", "plugin-search", "export-card"]) {
+      "export_presets", "import_presets", "get_catalog", "install_catalog_preset", "preset-form", "undo-preset",
+      "data-toggle", "plugin-search", "export-card", "toggle-catalog", "data-relay-apply"]) {
       assert.ok(sdkBundle.includes(key), `Missing control or RPC ${key}`);
     }
     for (const signature of ["ui/initialize", "ui/notifications/initialized", "ui/notifications/tool-result", "ui/message", "getHostCapabilities", "callServerTool", "relay_rpc"]) {
@@ -143,4 +144,19 @@ test("v1.2 UI renders categorized compact plugin cards, workspace banner, digest
   assert.match(svg, /AGY RELAY · 7D DIGEST/);
   assert.doesNotMatch(svg, /Investigate a slow dashboard build/);
   assert.match(digestMarkdown(state.digest, { lang: "en", startupAudit: state.startupAudit }), /7-day session digest/);
+});
+
+test("v1.3 UI renders curated template catalog with author credit and switch-and-relay workflow", () => {
+  const bundle = getDemoBundle();
+  const catalog = demoRpc(bundle, "get_catalog");
+  const state = {
+    ...bundle, analysis: bundle.activeAnalysis, lang: "zh", catalog, catalogOpen: true,
+    pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
+  };
+  const html = dietView(state, copy.zh);
+  assert.match(html, /id="catalog-box"/);
+  assert.match(html, /@QuasarForge-boy/);
+  assert.match(html, /前端视觉设计台/);
+  assert.match(html, /data-catalog-apply="frontend-studio"/);
+  assert.match(html, /data-relay-apply="video-studio"/);
 });

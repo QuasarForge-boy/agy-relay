@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { getCatalogView, installCatalogPreset } from "../core/catalog.mjs";
 import { getDemoBundle } from "../core/demo-data.mjs";
 import { buildDigest } from "../core/digest.mjs";
 import { generateHandoff, redactSecretsText } from "../core/handoff.mjs";
@@ -24,7 +25,8 @@ const tabs = ["xray", "latency", "handoff", "diet", "digest"];
 const languages = ["en", "zh"];
 const rpcMethods = ["list_sessions", "analyze_session", "generate_handoff", "audit_startup", "get_demo_bundle",
   "toggle_plugin", "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset",
-  "match_workspace", "poll_session_delta", "get_digest", "export_presets", "import_presets"];
+  "match_workspace", "poll_session_delta", "get_digest", "export_presets", "import_presets",
+  "get_catalog", "install_catalog_preset"];
 const resource = {
   uri: "ui://agy-relay/app.html",
   name: "AGY Relay",
@@ -104,9 +106,9 @@ function publicAnalysis(analysis, alert = evaluateAlert(analysis.cache)) {
   return { ...analysis, session, alert, workspaceLabel: session.workspaceLabel };
 }
 
-function presetRequest(action) {
+async function presetRequest(action) {
   try {
-    return action();
+    return await action();
   } catch (error) {
     if (error instanceof TypeError) throw new RpcError(-32602, error.message);
     throw error;
@@ -217,6 +219,20 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
         }
         return buildDigest({ paths, days, limit });
       }
+      case "get_catalog":
+        only(params, []);
+        return getCatalogView({ paths });
+      case "install_catalog_preset":
+        only(params, ["templateId", "id", "name", "lang", "apply"]);
+        for (const key of ["templateId", "id", "name"]) {
+          if (key !== "templateId" && params[key] === undefined) continue;
+          if (typeof params[key] !== "string" || !params[key].trim()) {
+            throw new RpcError(-32602, key + " must be a nonempty string");
+          }
+        }
+        if (params.lang !== undefined) oneOf(params.lang, languages, "lang");
+        if (params.apply !== undefined) boolean(params.apply, "apply");
+        return presetRequest(() => installCatalogPreset({ ...params, paths, runner }));
       case "export_presets":
         only(params, []);
         return exportPresets({ paths });

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { getCatalogView, installCatalogPreset } from "../src/core/catalog.mjs";
 import { buildDigest, formatDigestMarkdown } from "../src/core/digest.mjs";
 import { generateHandoff, redactSecretsText } from "../src/core/handoff.mjs";
 import { resolvePaths } from "../src/core/paths.mjs";
@@ -29,13 +30,21 @@ const usage = [
   "  preset export [--out PATH]",
   "  preset import <file> [--json]",
   "  preset recommend [--workspace DIR] [--json]",
+  "  catalog list [--json]",
+  "  catalog add <template-id> [--name NAME] [--id SLUG] [--lang en|zh] [--apply] [--json]",
   "",
+  "Catalog add saves a preset using installed plugins. With --apply, only matches and pinned plugins stay enabled.",
   "Session commands use the most recently modified conversation when no ID is supplied.",
   "  --help      Show this help.",
   "  --version   Show the installed version.",
 ].join("\n");
 
 const sessionCommands = new Set(["inspect", "cache", "latency", "handoff"]);
+const managementActions = {
+  plugin: ["enable", "disable"],
+  preset: ["list", "save", "apply", "delete", "undo", "export", "import", "recommend"],
+  catalog: ["list", "add"],
+};
 const extraOptions = {
   sessions: new Set(["--limit"]),
   handoff: new Set(["--max-chars", "--lang", "--no-git", "--out"]),
@@ -43,6 +52,7 @@ const extraOptions = {
   save: new Set(["--plugins", "--icon", "--id", "--matchers"]),
   export: new Set(["--out"]),
   recommend: new Set(["--workspace"]),
+  add: new Set(["--name", "--id", "--lang", "--apply"]),
 };
 
 class UsageError extends Error {}
@@ -50,15 +60,14 @@ class UsageError extends Error {}
 function parseArgs([command, ...args]) {
   if (!command || command === "--help" || args.includes("--help")) return { command: "help" };
   if (command === "--version" && !args.length) return { command: "version" };
-  const manage = command === "plugin" || command === "preset";
+  const manage = Object.hasOwn(managementActions, command);
   if (!sessionCommands.has(command) && !["sessions", "diet", "digest"].includes(command) && !manage) {
     throw new UsageError("Unknown command: " + command);
   }
   const options = { command, includeGit: true };
   if (manage) {
     options.action = args.shift();
-    const actions = command === "plugin" ? ["enable", "disable"] :
-      ["list", "save", "apply", "delete", "undo", "export", "import", "recommend"];
+    const actions = managementActions[command];
     if (!actions.includes(options.action)) throw new UsageError("Expected " + command + " " + actions.join("|"));
   }
   const needsTarget = manage && !["list", "undo", "export", "recommend"].includes(options.action);
@@ -67,8 +76,8 @@ function parseArgs([command, ...args]) {
     if (arg === "--json") {
       options.json = true;
     } else if (extraOptions[options.action ?? command]?.has(arg)) {
-      if (arg === "--md") {
-        options.md = true;
+      if (arg === "--md" || arg === "--apply") {
+        options[arg.slice(2)] = true;
         continue;
       }
       if (arg === "--no-git") {
@@ -111,7 +120,10 @@ function parseArgs([command, ...args]) {
   return options;
 }
 
-async function managePlugins({ action, target, id, icon, plugins, matchers, workspace }) {
+async function managePlugins({ command, action, target, id, name, lang, apply, icon, plugins, matchers, workspace }) {
+  if (command === "catalog") {
+    return action === "list" ? getCatalogView() : installCatalogPreset({ templateId: target, id, name, lang, apply });
+  }
   switch (action) {
     case "enable":
     case "disable":
@@ -137,6 +149,11 @@ async function managePlugins({ action, target, id, icon, plugins, matchers, work
 }
 
 function formatChange(result) {
+  if (result.templates) {
+    return table(["Template ID", "Name", "Match", "Matched", "Missing", "Tokens", "Saved"],
+      result.templates.map((item) => [item.id, item.name, item.matchMode, item.matchedPlugins.length,
+        item.missingPlugins.length, count(item.estimatedTokens), item.alreadyInstalled ? "yes" : "no"]));
+  }
   if (result.importedCount !== undefined) {
     return "Imported " + result.importedCount + " · Updated " + result.updatedCount + " · Skipped " + result.skippedCount;
   }
@@ -148,10 +165,12 @@ function formatChange(result) {
   if (result.presets) return table(["ID", "Name", "Plugins"], result.presets.map((p) => [p.id, p.name, p.plugins.join(", ")]));
   if (result.directory) return (result.enabled ? "Enabled " : "Disabled ") + result.directory;
   if (result.deleted) return "Deleted " + result.id;
-  if (!result.startupAudit) return "Saved " + result.preset.id;
+  const details = result.templateId ? "\nMatched plugins: " + (result.matchedPlugins.join(", ") || "none") +
+    "\nMissing plugins: " + (result.missingPlugins.join(", ") || "none") : "";
+  if (!result.enabled) return "Saved " + result.preset.id + details;
   return (result.restored ? "Restored previous plugins" : "Applied " + result.preset.id) +
     " · +" + result.enabled.length + " enabled · -" + result.disabled.length + " disabled · Budget " +
-    result.beforeBudgetPct.toFixed(1) + "% → " + result.afterBudgetPct.toFixed(1) + "%";
+    result.beforeBudgetPct.toFixed(1) + "% → " + result.afterBudgetPct.toFixed(1) + "%" + details;
 }
 
 function cellText(value) {
@@ -291,7 +310,7 @@ async function main() {
       const markdown = formatDigestMarkdown(result, { lang: options.lang });
       formatted = options.md ? markdown : markdown.replace(/^#+ /gm, "");
     }
-  } else if (command === "plugin" || command === "preset") {
+  } else if (Object.hasOwn(managementActions, command)) {
     result = await managePlugins(options);
     if (result.ok === false) process.exitCode = 1;
     if (!json) formatted = formatChange(result);
@@ -327,7 +346,7 @@ async function main() {
 
 main().catch((error) => {
   const message = redactSecretsText(error.message).text;
-  if (["plugin", "preset"].includes(process.argv[2]) && process.argv.includes("--json")) {
+  if (Object.hasOwn(managementActions, process.argv[2]) && process.argv.includes("--json")) {
     process.stdout.write(JSON.stringify({ ok: false, code: error.code || "INVALID_REQUEST", message }) + "\n");
   } else process.stderr.write(message + "\n");
   process.exitCode = error instanceof UsageError ? 2 : 1;

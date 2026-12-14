@@ -58,6 +58,41 @@ function importBox(state, t) {
   </div>`;
 }
 
+function catalogBox(state, t) {
+  const items = state.catalog?.templates ?? [];
+  const zh = state.lang === "zh";
+  const cards = items.map((tpl) => {
+    const id = escape(tpl.id);
+    const title = escape(zh && tpl.nameZh ? tpl.nameZh : tpl.name);
+    const desc = escape(zh && tpl.descriptionZh ? tpl.descriptionZh : tpl.description);
+    const matchText = tpl.matchMode === "minimal"
+      ? `${t.catalogMinimal} · ≈0 ${t.tokens}`
+      : `${tpl.matchedPlugins.length} ${t.catalogMatched}${tpl.matchMode === "category" ? ` (${t.catalogCatMatch})` : ""} · ≈${count(tpl.estimatedTokens)} ${t.tokens}`;
+    const missing = tpl.missingPlugins.length
+      ? `<div class="tpl-miss">${t.catalogMissing}: ${tpl.missingPlugins.slice(0, 3).map(escape).join(", ")}${tpl.missingPlugins.length > 3 ? "…" : ""}</div>` : "";
+    return `<article class="card tpl-card${tpl.alreadyInstalled ? " installed" : ""}">
+      <div class="tpl-head"><span>${escape(tpl.icon)}</span><h4>${title}</h4><code>${escape(tpl.author)}</code></div>
+      <p class="tpl-desc">${desc}</p>
+      <div class="tpl-meta">${badge(matchText, tpl.matchedPlugins.length || tpl.matchMode === "minimal" ? "green" : "neutral")}</div>
+      ${missing}
+      <div class="actions">
+        ${tpl.alreadyInstalled
+          ? `${badge(`✓ ${t.catalogAdded}`, "green")}<button type="button" class="button sm" data-catalog-add="${id}">${t.catalogSync}</button><button type="button" class="button sm apply" data-catalog-apply="${id}">${t.apply}</button>`
+          : `<button type="button" class="button sm" data-catalog-add="${id}">+ ${t.catalogAdd}</button><button type="button" class="button sm apply" data-catalog-apply="${id}">${t.catalogApply}</button>`}
+      </div>
+    </article>`;
+  }).join("");
+  return `<section id="catalog-box" class="card builder catalog-box">
+    <div class="block-title compact-head">
+      <div class="rec-copy">${icon("spark")}<h3>${t.catalogTitle}</h3>${badge(`${items.length}`, "gold")}</div>
+      <button type="button" class="button icon-button" id="close-catalog" title="${t.cancel}" aria-label="${t.cancel}">${icon("close")}</button>
+    </div>
+    <p class="hint">${t.catalogHint}</p>
+    <div class="catalog-grid">${cards}</div>
+    <p class="tpl-foot">${icon("relay")}<span>${t.catalogFooter}</span></p>
+  </section>`;
+}
+
 function pluginCard(p, pins, pending, expanded, showAllDesc, t) {
   const dir = escape(p.directory);
   const locked = p.directory === SELF_PLUGIN_ID;
@@ -104,6 +139,7 @@ export function scenesView(state, t) {
       <div class="actions">${confirming ?
         `<button type="button" class="button danger" data-delete="${id}">${t.confirm}</button><button type="button" class="button" id="cancel-delete">${t.cancel}</button>` :
         `<button type="button" class="button apply" data-apply="${id}">${t.apply}</button>
+        ${state.analysis ? `<button type="button" class="button icon-button relay-go" data-relay-apply="${id}" title="${t.relaySwitchTip}" aria-label="${t.relaySwitch} · ${name}">${icon("relay")}</button>` : ""}
         <button type="button" class="button icon-button" data-edit="${id}" title="${t.edit}" aria-label="${t.edit} · ${name}">${icon("edit")}</button>
         <button type="button" class="button icon-button" data-remove="${id}" title="${t.remove}" aria-label="${t.remove} · ${name}">${icon("trash")}</button>`}</div>
     </article>`;
@@ -180,20 +216,30 @@ export function scenesView(state, t) {
     pluginList = `<div class="plugin-grid">${filtered.map((p) => pluginCard(p, pins, pending, expanded, showAllDesc, t)).join("")}</div>`;
   }
 
+  const catalogOpen = state.catalogOpen ?? (!presets.length && Boolean(state.catalog?.templates?.length));
+  const catalogCount = state.catalog?.templates?.length || 0;
+  const needSlim = state.startupAudit.budget.budgetPct >= 60 && !presets.some((p) => p.id === "minimal-coding");
+  const slimNudge = needSlim ? `<div class="rec-banner slim-nudge" role="status">
+    <div class="rec-copy">${icon("diet")}<span>${t.quickMinimalHint}</span></div>
+    <button type="button" class="button sm primary" data-catalog-add="minimal-coding">⚡ ${t.quickMinimal}</button>
+  </div>` : "";
   return `<fieldset id="scenes" ${disabled(pending || state.loading)} aria-busy="${!!pending}">
     ${recBanner(state, t)}
+    ${slimNudge}
     <div class="block-title">
       <h2>${t.scenes}</h2>
       <div class="title-actions">
+        ${catalogCount ? `<button type="button" id="toggle-catalog" class="button sm tpl-toggle" aria-pressed="${catalogOpen}">${icon("spark")}<span>${t.templates}</span><em>${catalogCount}</em></button>` : ""}
         <button type="button" id="export-presets" class="button sm" title="${t.exportJson}">${icon("download")}<span>${t.exportJson}</span></button>
         <button type="button" id="import-presets" class="button sm" aria-pressed="${!!state.importOpen}" title="${t.importJson}">${icon("upload")}<span>${t.importJson}</span></button>
         <button type="button" id="new-preset" class="button primary">+ ${t.newPreset}</button>
       </div>
     </div>
     <p class="hint">${t.scenesHelp}</p>
+    ${catalogOpen && catalogCount ? catalogBox(state, t) : ""}
     ${draftPreset ? builder(draftPreset, plugins, pins, t) : ""}
     ${state.importOpen ? importBox(state, t) : ""}
-    ${cards ? `<div class="scene-grid">${cards}</div>` : draftPreset || state.importOpen ? "" : `<p class="empty">${t.emptyScenes}</p>`}
+    ${cards ? `<div class="scene-grid">${cards}</div>` : draftPreset || state.importOpen || catalogOpen ? "" : `<p class="empty">${t.emptyScenes}</p>`}
     ${strip}
     <div class="block-title"><h2>${t.installed}</h2>${badge(`${enabledCount} / ${plugins.length} ${t.enabled}`, "green")}</div>
     <p class="hint">${t.pinHelp}</p>
