@@ -1,9 +1,13 @@
-import { auditCache } from "./cache-audit.mjs";
+import { auditCache, evaluateAlert } from "./cache-audit.mjs";
+import { digestAccumulator } from "./digest-model.mjs";
 import { buildHandoff } from "./handoff-format.mjs";
 import { analyzeLatency } from "./latency.mjs";
-import { emptyState, finishChange, planChange, removePreset, setPin, upsert } from "./preset-model.mjs";
+import {
+  emptyState, exportPresetBundle, finishChange, importPresetBundle, planChange, removePreset, safeDirectory, setPin, upsert,
+} from "./preset-model.mjs";
 import { buildStartupReport } from "./startup-report.mjs";
 import { parseTranscriptText } from "./transcript-format.mjs";
+import { rankPresets } from "./workspace-model.mjs";
 
 const baseTime = Date.UTC(2026, 4, 12, 9);
 const iso = (seconds) => new Date(baseTime + seconds * 1000).toISOString();
@@ -21,25 +25,30 @@ const tool = (index, start, end, name) => step(index, start, "GENERIC", {
 });
 
 function demoAnalysis(conversationId, title, records) {
-  const steps = parseTranscriptText(records.map((item) => JSON.stringify(item)).join("\n"));
+  const lines = records.map((item) => JSON.stringify(item) + "\n");
+  const steps = parseTranscriptText(lines.join(""));
+  const workspaceLabel = conversationId === "demo-heavy" ? "dashboard" : "relay-cli";
   const session = {
     conversationId,
     title,
     modifiedAt: records.at(-1).created_at,
-    workspaceUris: [],
+    workspaceLabel,
     status: "COMPLETED",
     parentConversationId: null,
     notFullyIdle: false,
   };
-  return { steps, analysis: { session, cache: auditCache(steps), latency: analyzeLatency(steps) } };
+  const cache = auditCache(steps);
+  return { steps, lines, analysis: {
+    session, workspaceLabel, stepCount: steps.length, cache, alert: evaluateAlert(cache), latency: analyzeLatency(steps),
+  } };
 }
 
 function demoPresets() {
   const presets = [
-    ["video-studio", "Video Studio", "剪视频工作台", "🎬", ["remotion-pack", "creative-pack"]],
-    ["minimal-coding", "Minimal Coding", "极速纯码", "⚡", ["local-agents-hub"]],
-    ["design-desk", "Design Desk", "前端设计台", "🎨", ["stitch-design-pack", "local-agents-hub"]],
-  ].map(([id, name, nameZh, icon, plugins]) => ({ id, name, nameZh, icon, plugins, updatedAt: iso(0) }));
+    ["video-studio", "Video Studio", "剪视频工作台", "🎬", ["remotion-pack", "creative-pack"], ["remotion.config.*"]],
+    ["minimal-coding", "Minimal Coding", "极速纯码", "⚡", ["local-agents-hub"], ["relay-cli"]],
+    ["design-desk", "Design Desk", "前端设计台", "🎨", ["stitch-design-pack", "local-agents-hub"], ["tailwind.config.*"]],
+  ].map(([id, name, nameZh, icon, plugins, matchers]) => ({ id, name, nameZh, icon, plugins, matchers, updatedAt: iso(0) }));
   return { ...emptyState(), presets };
 }
 
@@ -85,16 +94,64 @@ function demoStartup(enabled) {
   return buildStartupReport({ plugins, skills, servers });
 }
 
-export function demoRpc({ startupAudit, presetState }, method, params = {}) {
+function demoRecommendation(conversationId, state, startupAudit) {
+  const workspace = conversationId === "demo-lean"
+    ? { workspaceLabel: "relay-cli", entries: ["package.json"], signals: ["node"] }
+    : { workspaceLabel: "dashboard", entries: ["tailwind.config.js", "vite.config.ts", "package.json"],
+      signals: ["design", "web", "node"] };
+  return rankPresets(workspace, state, startupAudit);
+}
+
+function demoDigest(analyses, { days = 7, limit = 40 } = {}) {
+  const digest = digestAccumulator(days, limit, baseTime + 900000);
+  for (const analysis of analyses) digest.add(Date.parse(analysis.session.modifiedAt), analysis);
+  const titles = ["Profile asset loading", "Review component tests", "Update color tokens", "Trace build latency"];
+  for (let i = 1; i < days; i++) {
+    if (i % 7 === 5) continue;
+    const ms = baseTime - i * 86400000;
+    const size = 18000 + (i * 37000) % 195000;
+    const sample = demoAnalysis("demo-history-" + i, titles[i % titles.length], [
+      user(0, 0, "Check the build."),
+      planner(1, 8, size, 0, 220, "Running checks."),
+      tool(2, 9, 20 + i, "run_command"),
+      planner(3, 43 + i, 8000 + i * 700, Math.floor(size * (i % 3 ? 0.94 : 0.62)), 370, "Checks passed."),
+    ]);
+    digest.add(ms, sample.analysis);
+  }
+  return digest.finish();
+}
+
+function demoDelta({ conversationId, byteOffset = 0, prevSize, prevMtimeMs, prevBreakCount }) {
+  const { lines, analysis } = demoSessions().find((s) => s.analysis.session.conversationId === conversationId) ?? {};
+  if (!analysis) throw new Error("Unknown demo session.");
+  const bytes = new TextEncoder().encode(lines.join(""));
+  const size = bytes.length, mtimeMs = Date.parse(analysis.session.modifiedAt);
+  const cursor = { conversationId, size, mtimeMs, byteOffset: size };
+  if (byteOffset === size && prevSize === size && Math.floor(prevMtimeMs) === mtimeMs) return { changed: false, ...cursor };
+  const reset = byteOffset > size;
+  const tail = bytes.subarray(reset ? 0 : byteOffset);
+  const alert = evaluateAlert(analysis.cache, { prevBreakCount: reset ? 0 : prevBreakCount });
+  return { changed: true, ...cursor, reset, addedBytes: tail.length,
+    deltaSteps: parseTranscriptText(new TextDecoder().decode(tail)).length, analysis: { ...analysis, alert }, alert };
+}
+
+export function demoRpc({ startupAudit, presetState, activeAnalysis, sessionId }, method, params = {}) {
   const state = structuredClone(presetState);
   const enabled = new Set(startupAudit.plugins.filter((p) => p.enabled).map((p) => p.directory));
   const { directory, pinned, id } = params;
+  const conversationId = params.conversationId ?? sessionId ?? activeAnalysis?.session.conversationId ?? "demo-heavy";
   switch (method) {
+    case "match_workspace": return demoRecommendation(conversationId, state, startupAudit);
+    case "poll_session_delta": return demoDelta({ ...params, conversationId });
+    case "get_digest": return demoDigest(demoSessions().map((s) => s.analysis), params);
+    case "export_presets": return exportPresetBundle(state);
+    case "import_presets": return importPresetBundle(state, params.bundle, { mode: params.mode });
     case "get_presets": return state;
     case "save_preset": return upsert(state, params);
     case "delete_preset": return removePreset(state, id);
     case "toggle_pin": return setPin(state, directory, pinned);
     case "toggle_plugin":
+      if (!safeDirectory(directory)) throw new Error("Invalid plugin directory.");
       if (!params.enabled && state.pinnedPlugins.includes(directory)) throw new Error("Plugin is pinned.");
       if (params.enabled) enabled.add(directory);
       else enabled.delete(directory);
@@ -131,7 +188,7 @@ const demoGit = {
   "demo-lean": "git branch --show-current\ndocs/inspect-help\n\ngit status --short\n M bin/runner.mjs\n\ngit diff --stat\n bin/runner.mjs | 2 +-",
 };
 
-export function getDemoBundle({ conversationId = "demo-heavy", handoffOptions = {} } = {}) {
+function demoSessions() {
   const heavy = demoAnalysis("demo-heavy", "Investigate a slow dashboard build", [
     user(0, 0, "Find the dashboard build slowdown. Keep the fix small and preserve the exported API. The fixture-only credential is api_key=demo-dashboard-placeholder."),
     planner(1, 5, 10000, 0, 310, "I’ll inspect the dashboard and its build inputs.", [
@@ -161,7 +218,7 @@ export function getDemoBundle({ conversationId = "demo-heavy", handoffOptions = 
     planner(19, 630, 224000, 170000, 429, "All feature-specific baselines pass, including empty responses and date-range boundaries. The compatibility suite uses direct assertions on baseline response shape and order.", [], "gemini-4-flash"),
     user(20, 645, "Record the remaining validation steps and leave the benchmark as a separate follow-up."),
     planner(21, 652, 135000, 155000, 335, "The focused fixture tests pass. Next, run the dashboard build twice on the same runner and record both timings. Compare cold-build timings separately from warm-build timings.", [], "gemini-4-flash"),
-    planner(22, 661, 7900, 240500, 176, "The change is limited to test diagnostics. Keep the baseline responses intact and open a follow-up for the shared fixture serialization benchmark.", [], "gemini-4-flash"),
+    planner(22, 661, 27900, 240500, 176, "The change is limited to test diagnostics. Keep the baseline responses intact and open a follow-up for the shared fixture serialization benchmark.", [], "gemini-4-flash"),
   ]);
   const lean = demoAnalysis("demo-lean", "Clarify the CLI help text", [
     user(0, -900, "Clarify the inspect command help and verify its output."),
@@ -173,16 +230,24 @@ export function getDemoBundle({ conversationId = "demo-heavy", handoffOptions = 
     user(4, -875, "Confirm that --help exits successfully."),
     planner(5, -871, 480, 5680, 120, "The help command returned exit code 0."),
   ]);
+  return [heavy, lean];
+}
+
+export function getDemoBundle({ conversationId = "demo-heavy", handoffOptions = {} } = {}) {
+  const [heavy, lean] = demoSessions();
+  const analyses = [heavy.analysis, lean.analysis];
   const active = conversationId === lean.analysis.session.conversationId ? lean : heavy;
+  const startupAudit = demoStartup(), presetState = demoPresets();
   const { includeGit = true, ...options } = handoffOptions;
   return {
     sessions: [heavy.analysis.session, lean.analysis.session],
-    analyses: [heavy.analysis, lean.analysis],
+    analyses,
     activeAnalysis: active.analysis,
     handoffPreview: buildHandoff(active.analysis.session, active.steps, {
       ...options, git: includeGit ? demoGit[active.analysis.session.conversationId] : null,
     }),
-    startupAudit: demoStartup(),
-    presetState: demoPresets(),
+    startupAudit, presetState,
+    workspaceRecommendation: demoRecommendation(conversationId, presetState, startupAudit),
+    digests: { 7: demoDigest(analyses), 30: demoDigest(analyses, { days: 30 }) },
   };
 }

@@ -10,9 +10,18 @@
   <img src="assets/screenshots/xray-zh.webp" alt="AGY Relay — Warm Obsidian 暖曜黑主题下的会话透视与 KV-Cache 破冰诊断" width="100%" />
 </p>
 
-<p align="center">
-  <img src="assets/screenshots/presets-zh.webp" alt="AGY Relay — 20K 自定义预算、自定义场景预设一键切换、撤销回执与已安装插件热开关" width="100%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>插件自动分类紧凑卡片 &amp; 工作区场景推荐</strong><br />
+      <img src="assets/screenshots/presets-zh.webp" alt="AGY Relay — 插件按领域分组、默认收起简介的紧凑卡片、工作区场景推荐、预设导入导出与一键热开关" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>跨会话周报 &amp; 1200×630 脱敏战报卡导出</strong><br />
+      <img src="assets/screenshots/digest-zh.webp" alt="AGY Relay — 近 7/30 天缓存趋势周报、破冰原因占比与暖曜黑 PNG 战报卡导出" />
+    </td>
+  </tr>
+</table>
 
 ## 在 Antigravity 中安装
 
@@ -26,18 +35,22 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 
 | 视图 | 可以查看的内容 |
 | --- | --- |
-| **会话透视** | 上下文大小、按会话 Token 数加权的 KV 缓存命中率、200K / 260K / 400K 参考线，以及缓存中断原因和预计浪费量 |
+| **会话透视** | 上下文大小、加权 KV 缓存命中率、200K / 260K / 400K 警戒线、实时增量尾读与临压缩预警，以及 5 类缓存中断归因 |
 | **耗时** | 模型等待与生成、工具执行、后台等待、最慢工具，以及上下文增长前调用的工具 |
 | **交接** | 可编辑的 Markdown，包含目标、约束、文件、命令、近期总结和可选的 Git 快照。生成时消耗 0 个 LLM Token。 |
-| **启动与预设** | 一键开关插件、场景预设、实时更新的 20,000 Token 自定义预算、MCP 定义大小和命名告警、重复技能与散装技能分组 |
+| **启动与预设** | 按领域自动分类且默认收起简介的紧凑插件卡片、工作区智能场景推荐、预设 JSON 导入/导出、一键热开关与 20K 预算体检 |
+| **周报** | 近 7 天 / 30 天跨会话缓存趋势、破冰原因占比、高上下文会话排行、Markdown 周报与 1200×630 脱敏战报 PNG 导出 |
 
-### v1.1.0 新功能
+### v1.2.0 新功能
 
-在**启动与预设**中固定常用插件，点击 **+ 新建预设** 保存场景，随时可以编辑或重命名。**应用**会启用选中和固定的插件，停用其余插件。**撤销**可恢复上次应用前的启用列表。Relay 始终固定。
+- **插件智能分类与紧凑折叠卡片**：按领域自动分组（核心代理 / 开发平台 / 办公协作 / 创意设计 / 浏览调试 / 其他），支持状态/领域胶囊筛选、关键词搜索与分组/平铺切换；插件简介默认收起保持卡片齐整，点击标题或 `ⓘ` 按需展开详情与目录名。
+- **工作区智能场景推荐 + 预设 JSON 导入/导出**：支持为预设配置可选匹配特征（如 `oh-package.json5`、`remotion.config.*`、`tailwind.config.*`），仅非递归探测工作区一级目录文件，命中后在顶部轻提示一键切换（绝不静默自动开关插件）；支持导出脱敏预设 JSON（不含本机路径与撤销快照）与安全合并导入。
+- **`O(1)` 实时增量尾读与临压缩预警**：顶栏新增 **实时** 开关，页面可见时每 5 秒按字节偏移轻量检查新增步骤；越过 260K / 360K+ 或出现大幅缓存中断时立即弹出预警条，一键直达 **0-LLM 交接**。
+- **跨会话周报与 1200×630 战报卡导出**：汇总近 7/30 天缓存命中率曲线与破冰归因，严格在 `img-src data:` CSP 下离线导出暖曜黑/暖纸白高清 PNG 分享卡（0 本机路径、0 私密会话标题）。
 
-一键开关通过官方命令 `agy plugin enable <目录>` 和 `agy plugin disable <目录>` 执行。Relay 不直接修改 Antigravity 的 `config.json`。预设、固定列表和一次撤销快照保存在插件数据目录的 `presets.json` 中。CLI 可通过 `AGY_RELAY_DATA_DIR` 指定数据目录。
+一键开关全程调用官方 `agy plugin enable/disable`，绝不手改 Antigravity 的 `config.json`，全部管理 RPC 锁定在 `visibility: ["app"]`。
 
-[打开中英文交互演示](https://quasarforge-boy.github.io/agy-relay/)，体验两个会话、六个插件和三个场景。可切换 **Warm Obsidian（暖曜黑）** 与 **Warm Paper（暖纸白）** 主题，保存 HTML 后也能离线使用。重新加载页面会重置演示数据。
+[打开中英文交互演示](https://quasarforge-boy.github.io/agy-relay/)，免安装体验分类紧凑插件卡片、工作区推荐、实时预警与 7/30 天周报战报卡导出，可切换 **Warm Obsidian（暖曜黑）** 与 **Warm Paper（暖纸白）** 主题。
 
 ## CLI
 
@@ -52,11 +65,15 @@ node ./bin/agy-relay.mjs handoff --max-chars 14000 --lang zh --no-git --out hand
 node ./bin/agy-relay.mjs diet --json
 node ./bin/agy-relay.mjs plugin enable remotion-pack
 node ./bin/agy-relay.mjs plugin disable remotion-pack
-node ./bin/agy-relay.mjs preset save "剪视频工作台" --id video-studio --plugins remotion-pack,creative-pack --icon 🎬
+node ./bin/agy-relay.mjs preset save "剪视频工作台" --id video-studio --plugins remotion-pack,creative-pack --icon 🎬 --matchers remotion.config.*
 node ./bin/agy-relay.mjs preset list --json
+node ./bin/agy-relay.mjs preset recommend --workspace .
+node ./bin/agy-relay.mjs preset export --out presets.json
+node ./bin/agy-relay.mjs preset import presets.json
 node ./bin/agy-relay.mjs preset apply video-studio
 node ./bin/agy-relay.mjs preset undo
 node ./bin/agy-relay.mjs preset delete video-studio
+node ./bin/agy-relay.mjs digest --days 7 --md --lang zh
 ```
 
 ## 架构与计算口径

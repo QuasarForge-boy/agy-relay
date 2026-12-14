@@ -1,3 +1,5 @@
+import { shareableText } from "./redaction.mjs";
+
 export const SELF_PLUGIN_ID = "agy-relay";
 
 export function safeDirectory(name) {
@@ -22,24 +24,92 @@ export function findPreset(state, id) {
   return preset;
 }
 
-export function upsert(state, { id, name, icon = "⚡", plugins = [] }) {
-  name = typeof name === "string" ? name.trim() : "";
-  if (!name || Array.from(name).length > 48 || /[\x00-\x1f]/.test(name)) {
-    throw new Error("Preset names must contain 1–48 characters.");
+export function normalizeMatchers(value) {
+  if (!Array.isArray(value) || value.length > 12) throw new TypeError("Expected at most 12 preset matchers.");
+  const matchers = new Set();
+  for (const item of value) {
+    if (typeof item !== "string" || !item.trim() || Array.from(item.trim()).length > 64 || /\p{Cc}/u.test(item)) {
+      throw new TypeError("Preset matchers must contain 1–64 non-control characters.");
+    }
+    matchers.add(item.trim());
   }
-  if (!Array.isArray(plugins) || !plugins.every(safeDirectory)) throw new Error("Invalid plugin list.");
+  return [...matchers];
+}
+
+const validId = (id) => typeof id === "string" && /^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(id);
+
+export function upsert(state, { id, name, icon = "⚡", plugins = [], matchers }) {
+  name = typeof name === "string" ? name.trim() : "";
+  if (!name || Array.from(name).length > 48 || /\p{Cc}/u.test(name)) {
+    throw new TypeError("Preset names must contain 1–48 characters.");
+  }
+  if (!Array.isArray(plugins) || !plugins.every(safeDirectory)) throw new TypeError("Invalid plugin list.");
   if (id === undefined) {
-    const slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "preset";
+    const slug = shareableText(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "preset";
     id = slug;
     for (let n = 2; state.presets.some((p) => p.id === id); n++) id = slug + "-" + n;
   }
-  if (typeof id !== "string" || !/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(id)) throw new Error("Invalid preset ID.");
-  icon = typeof icon === "string" ? Array.from(icon.replace(/[\x00-\x1f<>]/g, "").trim()).slice(0, 8).join("") : "";
-  const preset = { id, name, icon: icon || "⚡", plugins: [...new Set(plugins)], updatedAt: new Date().toISOString() };
+  if (!validId(id)) throw new TypeError("Invalid preset ID.");
+  icon = typeof icon === "string" ? Array.from(icon.replace(/[\p{Cc}<>]/gu, "").trim()).slice(0, 8).join("") : "";
   const index = state.presets.findIndex((p) => p.id === id);
+  matchers = normalizeMatchers(matchers === undefined ? state.presets[index]?.matchers ?? [] : matchers);
+  const preset = { id, name, icon: icon || "⚡", plugins: [...new Set(plugins)], matchers, updatedAt: new Date().toISOString() };
   if (index < 0) state.presets.push(preset);
   else state.presets[index] = preset;
   return { preset, presetState: state };
+}
+
+const bundleFormat = "agy-relay-presets";
+
+export function exportPresetBundle(state) {
+  const pinnedPlugins = [...new Set([SELF_PLUGIN_ID, ...state.pinnedPlugins.filter(safeDirectory)])];
+  const presets = state.presets.map(({ id, name, icon, plugins, matchers = [] }) => {
+    if (!validId(id)) throw new TypeError("Invalid preset ID.");
+    return {
+      id, name: Array.from(shareableText(name)).slice(0, 48).join(""),
+      icon: typeof icon === "string" && shareableText(icon) === icon ? icon : "⚡",
+      plugins: [...new Set(plugins.filter(safeDirectory))],
+      matchers: normalizeMatchers(matchers).filter((item) => shareableText(item) === item),
+    };
+  });
+  return { format: bundleFormat, schemaVersion: 1, exportedAt: new Date().toISOString(), pinnedPlugins, presets };
+}
+
+function hasOnlyFields(value, keys) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).every((key) => keys.includes(key));
+}
+
+export function importPresetBundle(state, bundle, { mode = "merge" } = {}) {
+  if (mode !== "merge" || !hasOnlyFields(bundle, ["format", "schemaVersion", "exportedAt", "pinnedPlugins", "presets"]) ||
+      (bundle.format !== undefined && bundle.format !== bundleFormat) || bundle.schemaVersion !== 1 ||
+      (bundle.exportedAt !== undefined && (typeof bundle.exportedAt !== "string" || !Number.isFinite(Date.parse(bundle.exportedAt)))) ||
+      !Array.isArray(bundle.presets)) throw new TypeError("Invalid preset bundle or import mode.");
+  const { pinnedPlugins = [] } = bundle;
+  if (!Array.isArray(pinnedPlugins) || !pinnedPlugins.every(safeDirectory)) throw new TypeError("Invalid pinned plugins.");
+
+  // Stage every change so an invalid later record cannot partially mutate the caller's state.
+  const next = { ...state, presets: [...state.presets] };
+  const seen = new Set();
+  let importedCount = 0, updatedCount = 0, skippedCount = 0;
+  for (const item of bundle.presets) {
+    if (!hasOnlyFields(item, ["id", "name", "icon", "plugins", "matchers"]) || !validId(item.id) ||
+        !Array.isArray(item.plugins) || typeof item.name !== "string" || /\p{Cc}/u.test(item.name) ||
+        (item.icon !== undefined && (typeof item.icon !== "string" || !item.icon.trim() ||
+          Array.from(item.icon.trim()).length > 8 || /[\p{Cc}<>]/u.test(item.icon)))) {
+      throw new TypeError("Invalid preset in bundle.");
+    }
+    const duplicate = seen.has(item.id);
+    const before = next.presets.length;
+    upsert(duplicate ? emptyState() : next, item);
+    if (duplicate) skippedCount++;
+    else if (next.presets.length === before) updatedCount++;
+    else importedCount++;
+    seen.add(item.id);
+  }
+  state.presets = next.presets;
+  state.pinnedPlugins = [...new Set([SELF_PLUGIN_ID, ...state.pinnedPlugins, ...pinnedPlugins])];
+  return { importedCount, updatedCount, skippedCount, presetState: state };
 }
 
 export function removePreset(state, key) {

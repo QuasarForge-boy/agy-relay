@@ -6,8 +6,9 @@ import { Script } from "node:vm";
 import { gunzipSync } from "node:zlib";
 import { demoRpc, getDemoBundle } from "../src/core/demo-data.mjs";
 import { copy } from "../src/ui/copy.js";
+import { buildShareCardSvg, digestMarkdown, digestView } from "../src/ui/digest.js";
 import { dietView, latencyView, xrayView } from "../src/ui/views.js";
-import { presetDraft } from "../src/ui/scenes.js";
+import { presetDraft, recBanner } from "../src/ui/scenes.js";
 
 const files = ["dist/app.html", "docs/index.html"];
 const hash = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
@@ -41,8 +42,9 @@ for (const file of files) {
     const sdkBundle = gunzipSync(Buffer.from(encoded, "base64")).toString("utf8");
     assert.doesNotThrow(() => new Script(loader));
     assert.doesNotThrow(() => new Script(sdkBundle));
-    for (const key of ["copy-id", "prev-session", "next-session", "toggle_plugin", "get_presets", "save_preset",
-      "delete_preset", "toggle_pin", "apply_preset", "undo_preset", "preset-form", "undo-preset", "data-toggle"]) {
+    for (const key of ["copy-id", "prev-session", "next-session", "live-toggle", "toggle_plugin", "get_presets", "save_preset",
+      "delete_preset", "toggle_pin", "apply_preset", "undo_preset", "match_workspace", "poll_session_delta", "get_digest",
+      "export_presets", "import_presets", "preset-form", "undo-preset", "data-toggle", "plugin-search", "export-card"]) {
       assert.ok(sdkBundle.includes(key), `Missing control or RPC ${key}`);
     }
     for (const signature of ["ui/initialize", "ui/notifications/initialized", "ui/notifications/tool-result", "ui/message", "getHostCapabilities", "callServerTool", "relay_rpc"]) {
@@ -112,4 +114,33 @@ test("demo views render live charts, metrics, protected switches, editable scene
   assert.deepEqual(state.startupAudit, before);
   run("delete_preset", { id: "offline" });
   assert.doesNotMatch(view(), /&lt;Review&gt;|id="undo-preset"/);
+});
+
+test("v1.2 UI renders categorized compact plugin cards, workspace banner, digest view and sanitized SVG card", () => {
+  const bundle = getDemoBundle();
+  const state = {
+    ...bundle, lang: "zh", pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false,
+    expandedPlugins: new Set(), workspaceRec: bundle.workspaceRecommendation, digest: bundle.digests[7], digestDays: 7,
+  };
+  const compactHtml = dietView(state, copy.zh);
+  assert.match(compactHtml, /class="plugin-group"/);
+  assert.doesNotMatch(compactHtml, /class="plugin-detail"/);
+  assert.match(recBanner(state, copy.zh), /design-desk/);
+
+  state.expandedPlugins.add("remotion-pack");
+  assert.match(dietView(state, copy.zh), /class="plugin-detail"[^>]*>.*Video composition/);
+
+  state.pluginFilter = "cat:creative";
+  const creativeHtml = dietView(state, copy.zh);
+  assert.match(creativeHtml, /data-toggle="remotion-pack"/);
+  assert.doesNotMatch(creativeHtml, /data-toggle="hm-pack"/);
+
+  const dgHtml = digestView(state, copy.zh);
+  assert.match(dgHtml, /id="export-card"/);
+  assert.match(dgHtml, /class="digest-svg"/);
+  const svg = buildShareCardSvg(state.digest, { lang: "zh", theme: "dark", startupAudit: state.startupAudit });
+  assert.match(svg, /^<svg[^>]+width="1200" height="630"/);
+  assert.match(svg, /AGY RELAY · 7D DIGEST/);
+  assert.doesNotMatch(svg, /Investigate a slow dashboard build/);
+  assert.match(digestMarkdown(state.digest, { lang: "en", startupAudit: state.startupAudit }), /7-day session digest/);
 });

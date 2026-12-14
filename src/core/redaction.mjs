@@ -15,3 +15,10 @@ export function redactSecretsText(text) {
   }
   return { text, redactionCount };
 }
+
+// A path can include whitespace or be cut short by the session title limit.
+// Suppress the whole label in that case instead of guessing where the path ends.
+export function shareableText(value) {
+  if (/[\\/]|\bfile:|%2f|%5c/i.test(value)) return "[REDACTED]";
+  return redactSecretsText(value).text.replace(/\p{Cc}/gu, " ");
+}

@@ -14,20 +14,7 @@ const maxPageBytes = 245_000;
 
 // Authorize the decoded script by hash as well as the small inline loader.
 // Both execute through script elements, without blob URLs, network, or eval.
-const loader = `
-(async (nonce) => {
-  const payload = document.getElementById('relay-payload');
-  const bytes = Uint8Array.from(atob(payload.textContent), (character) => character.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const script = document.createElement('script');
-  script.nonce = nonce;
-  script.text = await new Response(stream).text();
-  payload.replaceWith(script);
-})(document.currentScript.nonce).catch((error) => {
-  console.error(error);
-  document.getElementById('panel').textContent = 'AGY Relay could not start. / AGY Relay 无法启动。';
-});
-`;
+const loader = `(async n=>{const p=document.getElementById('relay-payload'),b=Uint8Array.from(atob(p.textContent),c=>c.charCodeAt(0)),s=document.createElement('script');s.nonce=n;s.text=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();p.replaceWith(s)})(document.currentScript.nonce).catch(e=>{console.error(e);document.getElementById('panel').textContent='AGY Relay could not start. / AGY Relay 无法启动。'});`;
 
 async function main() {
   const htmlTemplate = readFileSync(path.join(uiDir, "index.html"), "utf8");
@@ -46,7 +33,7 @@ async function main() {
 
   const script = result.outputFiles[0].text;
   const css = await transform(cssText, { loader: "css", minify: true });
-  const safeCss = css.code.replace(/<\/style/gi, "<\\/style");
+  const safeCss = css.code.replace(/(--[\w-]+):\s+/g, "$1:").replace(/<\/style/gi, "<\\/style");
 
   const hash = (source) => `'sha256-${createHash("sha256").update(source).digest("base64")}'`;
   const payload = gzipSync(script, { level: 9 }).toString("base64");

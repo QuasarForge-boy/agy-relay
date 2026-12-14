@@ -1,6 +1,7 @@
 import "./csp.js";
 import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
-import { presetDraft } from "./scenes.js";
+import { digestMarkdown, digestView, exportShareCardPng } from "./digest.js";
+import { presetDraft, recBanner } from "./scenes.js";
 import { emptyState } from "../core/preset-model.mjs";
 import { getDemoBundle, demoRpc } from "../core/demo-data.mjs";
 import { mountChart } from "./chart.js";
@@ -11,13 +12,17 @@ import { dietView, handoffView, healthBadge, latencyView, xrayView } from "./vie
 const query = new URLSearchParams(window.location.search);
 const demo = window.__AGY_RELAY_DEFAULT_DEMO__ === true || query.get("demo") === "1" || window.parent === window;
 const knownLang = (lang) => Object.hasOwn(copy, lang);
-const tabs = ["xray", "latency", "handoff", "diet"];
+const tabs = ["xray", "latency", "handoff", "diet", "digest"];
 const root = document.documentElement;
 const byId = (id) => document.getElementById(id);
 const queryLang = query.get("lang");
 const lang = knownLang(queryLang) ? queryLang : /^zh(?:-|$)/i.test(navigator.language) ? "zh" : "en";
 const state = {
   presetState: null, draftPreset: null, pending: "", confirmDelete: null, feedback: null,
+  workspaceRec: null, dismissedRec: "", importOpen: false, importDraft: "",
+  pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
+  live: false, liveCursor: null, dismissedAlert: "",
+  digest: null, digestDays: 7, digestLoading: false,
   lang, tab: "xray", sessions: [], sessionId: "", analysis: null, startupAudit: null,
   loading: !demo, error: "", handoff: null, draft: "", handoffLoading: false, handoffError: "", launching: false,
   handoffOptions: { maxChars: 14000, includeGit: true, redactSecrets: true, lang },
@@ -33,8 +38,11 @@ let userTab = false;
 let outputLang = false;
 let loadRevision = 0;
 let handoffRevision = 0;
+let digestRevision = 0;
 let chartCleanup;
 let toastTimer;
+let liveTimer;
+let polling = false;
 
 const tr = () => copy[state.lang];
 const canLaunch = () => !demo && Boolean(app?.getHostCapabilities()?.message);
@@ -94,7 +102,26 @@ function sessionPicker(t) {
     </select>${icon("chevron")}</span></label>
     <button class="button icon-button" id="prev-session" title="${t.previous}" aria-label="${t.previous}" ${index <= 0 ? "disabled" : ""}>↑</button>
     <button class="button icon-button" id="next-session" title="${t.next}" aria-label="${t.next}" ${index < 0 || index >= sessions.length - 1 ? "disabled" : ""}>↓</button>
+    <button type="button" class="button live-btn" id="live-toggle" aria-pressed="${state.live}" title="${state.live ? t.liveOn : t.liveOff}" ${state.sessionId ? "" : "disabled"}><i></i><span>${t.live}</span></button>
     ${button("refresh", t.refresh, "refresh", state.loading || state.pending ? "disabled" : "")}</div>`;
+}
+
+function alertBanner(t) {
+  const alert = state.analysis?.alert;
+  if (!alert || alert.level === "none" || state.tab === "handoff") return "";
+  const key = `${state.sessionId}:${alert.code}:${alert.latestBreak?.stepIndex ?? ""}`;
+  if (state.dismissedAlert === key) return "";
+  const critical = alert.level === "critical";
+  const label = alert.code === "near_compaction_400k" ? `${t.alertCritical} (${compact(alert.latestContextTokens)})`
+    : alert.code === "soft_260k" ? `${t.alertSoft} (${compact(alert.latestContextTokens)})`
+    : `${t.alertBreak} (${alert.latestBreak?.cause || ""} · −${compact(alert.latestBreak?.wastedTokens || 0)})`;
+  return `<div class="alert-banner ${critical ? "red" : "gold"}" role="status">
+    <div class="rec-copy">${icon("alert")}<span><strong>${escape(label)}</strong></span></div>
+    <div class="rec-actions">
+      <button type="button" class="button primary" id="alert-handoff">${icon("handoff")}<span>${t.alertAction}</span></button>
+      <button type="button" class="button icon-button" id="dismiss-alert" data-alert-key="${escape(key)}" title="${t.dismiss}" aria-label="${t.dismiss}">${icon("close")}</button>
+    </div>
+  </div>`;
 }
 
 function updateDraftControls() {
@@ -111,6 +138,7 @@ function render() {
   const t = tr();
   const active = document.activeElement;
   const activeId = active?.id;
+  const selStart = active?.tagName === "INPUT" && active.type === "search" ? active.selectionStart : null;
   const activeOption = active?.closest("#handoff-options") ? active.name : null;
   chartCleanup?.();
   chartCleanup = null;
@@ -127,8 +155,11 @@ function render() {
       <p>${t[`${state.tab}Intro`]}</p></div></div>`;
 
   let content;
+  const topBanner = alertBanner(t) + (state.tab === "xray" ? recBanner(state, t) : "");
   if (state.error) {
     content = `<section class="card status-card" role="alert">${icon("alert")}<h2>${t.failed}</h2><p>${escape(state.error)}</p></section>`;
+  } else if (state.tab === "digest") {
+    content = digestView(state, t);
   } else if (state.loading && (state.tab === "diet" ? !state.startupAudit : !state.analysis)) {
     content = `<section class="card status-card" role="status"><span class="loading-dot"></span><p>${t.loading}</p></section>`;
   } else if (state.tab === "diet") {
@@ -142,7 +173,7 @@ function render() {
   } else {
     content = handoffView(state, t, launchHint());
   }
-  panel.innerHTML = hero + content;
+  panel.innerHTML = hero + topBanner + content;
   byId("footer").innerHTML = `<span>${icon("shield")}${demo ? t.offline : t.localFooter}</span><span>AGY Relay</span>`;
 
   for (const mark of panel.querySelectorAll("[data-fill]")) mark.style.width = `${mark.dataset.fill}%`;
@@ -153,7 +184,11 @@ function render() {
     updateDraftControls();
   }
   if (activeOption) panel.querySelector(`[name="${activeOption}"]`)?.focus({ preventScroll: true });
-  else if (activeId && activeId !== "markdown") byId(activeId)?.focus({ preventScroll: true });
+  else if (activeId && activeId !== "markdown" && activeId !== "import-text") {
+    const el = byId(activeId);
+    el?.focus({ preventScroll: true });
+    if (selStart !== null && el?.setSelectionRange) el.setSelectionRange(selStart, selStart);
+  }
 }
 
 function setHandoff(handoff) {
@@ -166,6 +201,79 @@ async function rpc(method, params = {}) {
   const result = await app.callServerTool({ name: "relay_rpc", arguments: { method, params } });
   if (result.isError || !result.structuredContent) throw new Error(result.content?.find(({ type }) => type === "text")?.text || method);
   return result.structuredContent;
+}
+
+async function refreshRecommendation() {
+  try {
+    state.workspaceRec = demo
+      ? demoRpc(state, "match_workspace", { conversationId: state.sessionId })
+      : connected && state.sessionId ? await rpc("match_workspace", { conversationId: state.sessionId }) : null;
+  } catch {
+    state.workspaceRec = null;
+  }
+}
+
+async function loadDigest(days = state.digestDays) {
+  state.digestDays = days;
+  if (demo) {
+    state.digest = demoRpc(state, "get_digest", { days });
+    render();
+    return;
+  }
+  if (!connected) return;
+  const rev = ++digestRevision;
+  state.digestLoading = true;
+  render();
+  try {
+    const result = await rpc("get_digest", { days });
+    if (rev === digestRevision) state.digest = result;
+  } catch (error) {
+    if (rev === digestRevision) notify(error.message);
+  } finally {
+    if (rev === digestRevision) {
+      state.digestLoading = false;
+      render();
+    }
+  }
+}
+
+async function pollLiveOnce() {
+  if (!state.live || polling || document.hidden || state.loading || state.pending || !state.sessionId) return;
+  polling = true;
+  try {
+    const cursor = state.liveCursor ?? {};
+    const params = {
+      conversationId: state.sessionId,
+      byteOffset: cursor.byteOffset ?? 0,
+      prevSize: cursor.size ?? 0,
+      prevMtimeMs: cursor.mtimeMs ?? 0,
+      prevBreakCount: state.analysis?.cache?.coldBreakCount ?? 0,
+    };
+    const res = demo ? demoRpc(state, "poll_session_delta", params) : await rpc("poll_session_delta", params);
+    state.liveCursor = { byteOffset: res.byteOffset, size: res.size, mtimeMs: res.mtimeMs };
+    if (res.changed && res.analysis) {
+      const hadCursor = cursor.byteOffset > 0;
+      state.analysis = res.analysis;
+      if (hadCursor && res.alert?.level && res.alert.level !== "none") state.dismissedAlert = "";
+      render();
+      if (hadCursor && res.deltaSteps > 0) notify(`${tr().liveUpdated} (+${res.deltaSteps})`);
+    }
+  } catch {
+    // Keep live mode resilient to transient transcript locks.
+  } finally {
+    polling = false;
+  }
+}
+
+function setLive(next) {
+  state.live = next;
+  clearInterval(liveTimer);
+  liveTimer = null;
+  if (next) {
+    void pollLiveOnce();
+    liveTimer = setInterval(() => void pollLiveOnce(), 5000);
+  }
+  render();
 }
 
 async function generateHandoff() {
@@ -203,6 +311,10 @@ function loadDemo(conversationId = state.sessionId || "demo-heavy") {
   state.presetState ??= bundle.presetState;
   state.analysis = bundle.activeAnalysis;
   state.sessionId = state.analysis.session.conversationId;
+  state.liveCursor = null;
+  state.dismissedAlert = "";
+  state.workspaceRec = demoRpc(state, "match_workspace", { conversationId: state.sessionId });
+  state.digest = demoRpc(state, "get_digest", { days: state.digestDays });
   setHandoff(bundle.handoffPreview);
   render();
 }
@@ -214,9 +326,11 @@ async function loadHost({ sessionId, onlySession = false } = {}) {
   clearHandoff();
   state.loading = true;
   state.error = "";
+  state.liveCursor = null;
   if (sessionId && sessionId !== previousId) {
     state.sessionId = sessionId;
     state.analysis = null;
+    state.dismissedAlert = "";
   }
   render();
   try {
@@ -235,6 +349,7 @@ async function loadHost({ sessionId, onlySession = false } = {}) {
     if (revision !== loadRevision) return;
     state.sessionId = conversationId ?? "";
     state.analysis = analysis;
+    await refreshRecommendation();
   } catch (error) {
     if (revision === loadRevision) state.error = error.message;
   } finally {
@@ -242,6 +357,7 @@ async function loadHost({ sessionId, onlySession = false } = {}) {
       state.loading = false;
       render();
       if (state.tab === "handoff" && !state.error) void generateHandoff();
+      if (state.tab === "digest" && !state.error) void loadDigest();
     }
   }
 }
@@ -255,7 +371,7 @@ async function connectHost() {
   state.loading = true;
   state.error = "";
   render();
-  app = new App({ name: "AGY Relay", version: "1.1.0" });
+  app = new App({ name: "AGY Relay", version: "1.2.0" });
   app.ontoolinput = ({ arguments: args = {} }) => {
     toolInput = args;
     if (!userLang) setLanguage(args.lang);
@@ -278,15 +394,17 @@ async function connectHost() {
     state.startupAudit = structuredContent.startupAudit;
     state.presetState = structuredContent.presetState ?? emptyState();
     state.feedback = null;
+    state.liveCursor = null;
     state.sessionId = state.analysis?.session.conversationId ?? "";
     if (!userTab && tabs.includes(structuredContent.tab)) state.tab = structuredContent.tab;
-    // The server defaults its result language to English when the tool input omits it.
     if (!userLang) setLanguage(toolInput?.lang ?? (structuredContent.lang === "zh" ? "zh" : state.lang));
     state.loading = false;
     state.error = "";
     if (reloadDiet && connected) return void loadHost({ sessionId: state.sessionId || undefined });
     render();
+    void refreshRecommendation().then(() => render());
     if (state.tab === "handoff") void generateHandoff();
+    if (state.tab === "digest") void loadDigest();
   };
   app.onhostcontextchanged = applyContext;
   try {
@@ -295,8 +413,10 @@ async function connectHost() {
     applyContext(app.getHostContext());
     if (!snapshotReceived || reloadDiet) await loadHost({ sessionId: toolInput?.conversationId });
     else {
+      await refreshRecommendation();
       render();
       if (state.tab === "handoff" && !state.handoff) void generateHandoff();
+      if (state.tab === "digest" && !state.digest) void loadDigest();
     }
   } catch (error) {
     state.loading = false;
@@ -311,22 +431,29 @@ function chooseTab(tab) {
   state.tab = tab;
   render();
   if (tab === "handoff" && !state.handoff && !state.handoffLoading) void generateHandoff();
+  if (tab === "digest" && !state.digest && !state.digestLoading) void loadDigest();
+}
+
+async function copyText(text, successMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify(successMsg);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function copyDraft() {
   if (!state.draft.trim() || state.handoffLoading) return;
-  try {
-    await navigator.clipboard.writeText(state.draft);
-  } catch {
-    const preview = byId("markdown");
-    if (!preview) return;
-    preview.focus();
-    preview.select();
-    let copied = false;
-    try { copied = document.execCommand("copy"); } catch { /* Preserve the selection for keyboard copy. */ }
-    if (!copied) return notify(tr().copyManual);
-  }
-  notify(tr().copied);
+  if (await copyText(state.draft, tr().copied)) return;
+  const preview = byId("markdown");
+  if (!preview) return;
+  preview.focus();
+  preview.select();
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch { /* Preserve selection */ }
+  notify(copied ? tr().copied : tr().copyManual);
 }
 
 async function launchChat() {
@@ -346,6 +473,39 @@ async function launchChat() {
   } finally {
     state.launching = false;
     if (byId("markdown")) updateDraftControls();
+  }
+}
+
+async function handleExportPresets() {
+  try {
+    const bundle = demo ? demoRpc(state, "export_presets") : await rpc("export_presets");
+    const json = JSON.stringify(bundle, null, 2);
+    const a = document.createElement("a");
+    a.href = "data:application/json;charset=utf-8," + encodeURIComponent(json);
+    a.download = "agy-relay-presets.json";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    try { await navigator.clipboard.writeText(json); } catch { /* Optional */ }
+    notify(tr().exported);
+  } catch (error) {
+    notify(error.message);
+  }
+}
+
+async function handleImportPresets() {
+  let bundle;
+  try {
+    bundle = JSON.parse(state.importDraft || "");
+  } catch {
+    return notify(tr().importInvalid);
+  }
+  const result = await mutate("import_presets", { bundle, mode: "merge" });
+  if (result?.presetState) {
+    state.importOpen = false;
+    state.importDraft = "";
+    notify(`${tr().importDone} (+${result.importedCount} / ↻${result.updatedCount})`);
+    render();
   }
 }
 
@@ -396,20 +556,17 @@ byId("session-header").addEventListener("click", async (event) => {
   if (target?.id === "prev-session" || target?.id === "next-session") {
     switchSession(picker.options[picker.selectedIndex + (target.id === "next-session" ? 1 : -1)].value);
   }
+  if (target?.id === "live-toggle") setLive(!state.live);
   if (target?.id === "copy-id") {
-    try {
-      await navigator.clipboard.writeText(state.sessionId);
-      notify(tr().idCopied);
-    } catch {
-      const field = document.createElement("textarea");
-      field.value = state.sessionId;
-      target.after(field);
-      field.select();
-      let copied = false;
-      try { copied = document.execCommand("copy"); } catch { /* Show full ID below. */ }
-      field.remove();
-      notify(copied ? tr().idCopied : state.sessionId);
-    }
+    if (await copyText(state.sessionId, tr().idCopied)) return;
+    const field = document.createElement("textarea");
+    field.value = state.sessionId;
+    target.after(field);
+    field.select();
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch { /* Show ID */ }
+    field.remove();
+    notify(copied ? tr().idCopied : state.sessionId);
   }
   if (target?.id === "refresh") demo ? loadDemo() : void loadHost();
 });
@@ -426,7 +583,7 @@ async function changePlugins(method, params) {
 }
 
 async function mutate(method, params = {}) {
-  if (state.pending || state.loading) return;
+  if (state.pending || state.loading) return null;
   state.pending = params.directory || method;
   state.confirmDelete = null;
   render();
@@ -445,8 +602,11 @@ async function mutate(method, params = {}) {
       state.feedback = null;
       notify(tr().undone);
     }
+    await refreshRecommendation();
+    return result;
   } catch (error) {
     notify(error.message);
+    return null;
   } finally {
     state.pending = "";
     render();
@@ -455,15 +615,76 @@ async function mutate(method, params = {}) {
 
 byId("panel").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (event.target.id === "preset-form") void mutate("save_preset", state.draftPreset);
+  if (event.target.id === "preset-form") {
+    const raw = state.draftPreset.matchers;
+    const matchers = Array.isArray(raw) ? raw : String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+    void mutate("save_preset", { ...state.draftPreset, matchers });
+  }
 });
 
-byId("panel").addEventListener("click", (event) => {
+byId("panel").addEventListener("click", async (event) => {
+  const expand = event.target.closest("[data-expand]");
   const target = event.target.closest("button");
+  if (expand && (!target || target === expand)) {
+    const dir = expand.dataset.expand;
+    if (state.pluginShowDesc) {
+      state.pluginShowDesc = false;
+      state.expandedPlugins = new Set(state.startupAudit.plugins.map((p) => p.directory).filter((d) => d !== dir));
+    } else if (state.expandedPlugins.has(dir)) state.expandedPlugins.delete(dir);
+    else state.expandedPlugins.add(dir);
+    render();
+    return;
+  }
   if (!target) return;
   const data = target.dataset;
-  if (target.id === "new-preset" || data.edit) {
+  if (target.id === "alert-handoff") {
+    chooseTab("handoff");
+    if (!state.handoffLoading) void generateHandoff();
+  } else if (target.id === "dismiss-alert") {
+    state.dismissedAlert = data.alertKey || "1";
+    render();
+  } else if (target.id === "dismiss-rec") {
+    state.dismissedRec = state.workspaceRec?.recommendedPresetId || "1";
+    render();
+  } else if (data.pfilter) {
+    state.pluginFilter = data.pfilter;
+    render();
+  } else if (target.id === "toggle-group") {
+    state.pluginGrouped = !state.pluginGrouped;
+    render();
+  } else if (target.id === "toggle-desc") {
+    state.pluginShowDesc = !state.pluginShowDesc;
+    state.expandedPlugins.clear();
+    render();
+  } else if (target.id === "export-presets") {
+    await handleExportPresets();
+  } else if (target.id === "import-presets") {
+    state.importOpen = !state.importOpen;
+    state.draftPreset = null;
+    render();
+  } else if (target.id === "cancel-import") {
+    state.importOpen = false;
+    state.importDraft = "";
+    render();
+  } else if (target.id === "run-import") {
+    await handleImportPresets();
+  } else if (data.days) {
+    void loadDigest(Number(data.days));
+  } else if (target.id === "copy-digest" && state.digest) {
+    const md = digestMarkdown(state.digest, { lang: state.lang, startupAudit: state.startupAudit });
+    if (!(await copyText(md, tr().digestCopied))) notify(tr().copyManual);
+  } else if (target.id === "export-card" && state.digest) {
+    const kind = await exportShareCardPng(state.digest, {
+      lang: state.lang, theme: root.dataset.theme === "light" ? "light" : "dark", startupAudit: state.startupAudit,
+    });
+    notify(kind === "png" ? tr().cardSaved : tr().cardFailed);
+  } else if (data.openSession) {
+    userTab = true;
+    state.tab = "xray";
+    switchSession(data.openSession);
+  } else if (target.id === "new-preset" || data.edit) {
     state.draftPreset = presetDraft(state, data.edit);
+    state.importOpen = false;
     state.confirmDelete = null;
     render();
     byId("preset-name").focus();
@@ -486,6 +707,7 @@ byId("panel").addEventListener("click", (event) => {
   if (target?.id === "copy") void copyDraft();
   if (target?.id === "launch") void launchChat();
 });
+
 byId("panel").addEventListener("change", ({ target }) => {
   if (target.closest("#handoff-options")) {
     if (target.name === "lang") outputLang = true;
@@ -493,16 +715,29 @@ byId("panel").addEventListener("change", ({ target }) => {
       : target.name === "maxChars" ? Number(target.value) : target.value;
     void generateHandoff();
   }
+  if (target.id === "import-file" && target.files?.[0]) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.importDraft = String(reader.result || "");
+      render();
+    };
+    reader.readAsText(target.files[0]);
+  }
 });
+
 byId("panel").addEventListener("input", ({ target }) => {
-  if (target.closest("#preset-form")) {
+  if (target.id === "plugin-search") {
+    state.pluginQuery = target.value;
+    render();
+  } else if (target.id === "import-text") {
+    state.importDraft = target.value;
+  } else if (target.closest("#preset-form")) {
     const draft = state.draftPreset;
     if (target.name === "plugin") {
       draft.plugins = draft.plugins.filter((dir) => dir !== target.value);
       if (target.checked) draft.plugins.push(target.value);
     } else draft[target.name] = target.value;
-  }
-  if (target.id === "markdown") {
+  } else if (target.id === "markdown") {
     state.draft = target.value;
     updateDraftControls();
   }

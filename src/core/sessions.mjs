@@ -177,17 +177,41 @@ async function sessionMetadata(record, agyDir, summary, steps) {
   };
 }
 
-export async function listSessions({ paths, limit = 30 } = {}) {
-  if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("limit must be a nonnegative integer");
-  const { agyDir } = resolvePaths(paths);
+function recentTranscripts(agyDir, limit) {
   const brain = readBrain(agyDir);
   if (!brain || limit === 0) return [];
-  const records = readdirSync(brain, { withFileTypes: true })
+  return readdirSync(brain, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => locateTranscript(brain, entry.name))
     .filter(Boolean)
     .sort((left, right) => right.mtime - left.mtime || left.id.localeCompare(right.id))
     .slice(0, limit);
+}
+
+export function resolveTranscript(conversationId, { paths } = {}) {
+  const { agyDir } = resolvePaths(paths);
+  const record = conversationId === undefined
+    ? recentTranscripts(agyDir, 1)[0]
+    : locateTranscript(readBrain(agyDir), conversationId);
+  if (!record) throw new Error("Conversation transcript not found: " + safeText(conversationId));
+  return record;
+}
+
+// Workspace matching only needs the session index, never the transcript contents.
+export async function sessionWorkspaceUris(conversationId, { paths } = {}) {
+  const { agyDir } = resolvePaths(paths);
+  const record = conversationId === undefined
+    ? recentTranscripts(agyDir, 1)[0]
+    : resolveTranscript(conversationId, { paths });
+  if (!record) return [];
+  const summaries = await readSummaries(agyDir, [record.id]);
+  return workspaceUris(summaries.get(record.id)?.workspace_uris);
+}
+
+export async function listSessions({ paths, limit = 30 } = {}) {
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("limit must be a nonnegative integer");
+  const { agyDir } = resolvePaths(paths);
+  const records = recentTranscripts(agyDir, limit);
   const summaries = await readSummaries(agyDir, records.map(({ id }) => id));
   const recordsWithMetadata = await Promise.all(
     records.map((record) => sessionMetadata(record, agyDir, summaries.get(record.id))),
@@ -197,8 +221,7 @@ export async function listSessions({ paths, limit = 30 } = {}) {
 
 export async function loadSession(conversationId, { paths } = {}) {
   const { agyDir } = resolvePaths(paths);
-  const record = locateTranscript(readBrain(agyDir), conversationId);
-  if (!record) throw new Error("Conversation transcript not found: " + safeText(conversationId));
+  const record = resolveTranscript(conversationId, { paths });
   const steps = parseTranscriptFile(record.file);
   const summaries = await readSummaries(agyDir, [record.id]);
   const metadata = await sessionMetadata(record, agyDir, summaries.get(record.id), steps);
@@ -207,5 +230,5 @@ export async function loadSession(conversationId, { paths } = {}) {
 
 export async function analyzeSession(conversationId, { paths, watermarks } = {}) {
   const { session, steps } = await loadSession(conversationId, { paths });
-  return { session, cache: auditCache(steps, watermarks), latency: analyzeLatency(steps) };
+  return { session, stepCount: steps.length, cache: auditCache(steps, watermarks), latency: analyzeLatency(steps) };
 }

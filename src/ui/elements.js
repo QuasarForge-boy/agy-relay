@@ -20,6 +20,13 @@ const paths = {
   alert: '<path d="m10 3 8 14H2Zm0 5v3m0 3h.01"/>',
   check: '<path d="m4 10 4 4 8-8"/>',
   shield: '<path d="m10 2 6 3v5c0 4-6 8-6 8s-6-4-6-8V5zm-2.5 8 1.8 1.8 3.2-3.3"/>',
+  digest: '<rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M6.5 13v-3.5m3.5 3.5V7m3.5 6v-4.5"/>',
+  search: '<circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/>',
+  info: '<circle cx="10" cy="10" r="7.5"/><path d="M10 9v4.5M10 6.5h.01"/>',
+  download: '<path d="M10 3v9.5m0 0-3.5-3.5M10 12.5l3.5-3.5M4 15.5h12"/>',
+  upload: '<path d="M10 12.5V3m0 0L6.5 6.5M10 3l3.5 3.5M4 15.5h12"/>',
+  layers: '<path d="m10 3 7 4-7 4-7-4zm-7 7.5 7 4 7-4M3 14l7 4 7-4"/>',
+  close: '<path d="m5.5 5.5 9 9m0-9-9 9"/>',
 };
 
 export function icon(name) {

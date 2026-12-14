@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { buildDigest, formatDigestMarkdown } from "../src/core/digest.mjs";
 import { generateHandoff, redactSecretsText } from "../src/core/handoff.mjs";
 import { resolvePaths } from "../src/core/paths.mjs";
 import { togglePlugin } from "../src/core/plugin-control.mjs";
-import { applyPreset, deletePreset, loadPresetState, savePreset, undoLastPreset } from "../src/core/presets.mjs";
+import { applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, savePreset, undoLastPreset } from "../src/core/presets.mjs";
 import { analyzeSession, listSessions } from "../src/core/sessions.mjs";
 import { auditStartup } from "../src/core/startup-diet.mjs";
+import { recommendPreset } from "../src/core/workspace-match.mjs";
 
 const usage = [
   "Usage: agy-relay <command> [options]",
@@ -19,10 +21,14 @@ const usage = [
   "  latency [conversationId] [--json]",
   "  handoff [conversationId] [--max-chars N] [--lang en|zh] [--no-git] [--out PATH] [--json]",
   "  diet [--json]",
+  "  digest [--days N] [--lang en|zh] [--md] [--json]",
   "  plugin enable|disable <directory> [--json]",
   "  preset list|undo [--json]",
-  "  preset save <name> --plugins a,b [--icon 🎬] [--id slug] [--json]",
+  "  preset save <name> --plugins a,b [--icon 🎬] [--id slug] [--matchers a,b] [--json]",
   "  preset apply|delete <id-or-name> [--json]",
+  "  preset export [--out PATH]",
+  "  preset import <file> [--json]",
+  "  preset recommend [--workspace DIR] [--json]",
   "",
   "Session commands use the most recently modified conversation when no ID is supplied.",
   "  --help      Show this help.",
@@ -33,7 +39,10 @@ const sessionCommands = new Set(["inspect", "cache", "latency", "handoff"]);
 const extraOptions = {
   sessions: new Set(["--limit"]),
   handoff: new Set(["--max-chars", "--lang", "--no-git", "--out"]),
-  preset: new Set(["--plugins", "--icon", "--id"]),
+  digest: new Set(["--days", "--lang", "--md"]),
+  save: new Set(["--plugins", "--icon", "--id", "--matchers"]),
+  export: new Set(["--out"]),
+  recommend: new Set(["--workspace"]),
 };
 
 class UsageError extends Error {}
@@ -42,32 +51,41 @@ function parseArgs([command, ...args]) {
   if (!command || command === "--help" || args.includes("--help")) return { command: "help" };
   if (command === "--version" && !args.length) return { command: "version" };
   const manage = command === "plugin" || command === "preset";
-  if (!sessionCommands.has(command) && command !== "sessions" && command !== "diet" && !manage) {
+  if (!sessionCommands.has(command) && !["sessions", "diet", "digest"].includes(command) && !manage) {
     throw new UsageError("Unknown command: " + command);
   }
   const options = { command, includeGit: true };
   if (manage) {
     options.action = args.shift();
-    const actions = command === "plugin" ? ["enable", "disable"] : ["list", "save", "apply", "delete", "undo"];
+    const actions = command === "plugin" ? ["enable", "disable"] :
+      ["list", "save", "apply", "delete", "undo", "export", "import", "recommend"];
     if (!actions.includes(options.action)) throw new UsageError("Expected " + command + " " + actions.join("|"));
   }
+  const needsTarget = manage && !["list", "undo", "export", "recommend"].includes(options.action);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--json") {
       options.json = true;
-    } else if (extraOptions[command]?.has(arg) && (!manage || options.action === "save")) {
+    } else if (extraOptions[options.action ?? command]?.has(arg)) {
+      if (arg === "--md") {
+        options.md = true;
+        continue;
+      }
       if (arg === "--no-git") {
         options.includeGit = false;
         continue;
       }
       const value = args[++index];
       if (!value || value.startsWith("--")) throw new UsageError(arg + " requires a value");
-      if (arg === "--limit" || arg === "--max-chars") {
+      if (arg === "--limit" || arg === "--max-chars" || arg === "--days") {
         const number = Number(value);
         if (!/^\d+$/.test(value) || !Number.isSafeInteger(number)) {
           throw new UsageError(arg + " requires a nonnegative integer");
         }
-        if (arg === "--limit") options.limit = number;
+        if (arg === "--days") {
+          if (!number || number > 90) throw new UsageError("--days requires an integer from 1 to 90");
+          options.days = number;
+        } else if (arg === "--limit") options.limit = number;
         else options.maxChars = number;
       } else if (arg === "--lang") {
         if (value !== "en" && value !== "zh") throw new UsageError("--lang requires en or zh");
@@ -77,7 +95,7 @@ function parseArgs([command, ...args]) {
       } else {
         options.out = value;
       }
-    } else if (manage && !arg.startsWith("-") && !options.target && !["list", "undo"].includes(options.action)) {
+    } else if (needsTarget && !arg.startsWith("-") && !options.target) {
       options.target = arg;
     } else if (!arg.startsWith("-") && sessionCommands.has(command) && options.conversationId === undefined) {
       if (!arg.trim()) throw new UsageError("conversationId must be a nonempty string");
@@ -86,14 +104,14 @@ function parseArgs([command, ...args]) {
       throw new UsageError("Unexpected argument: " + arg);
     }
   }
-  if (manage && !["list", "undo"].includes(options.action) && !options.target?.trim()) {
+  if (needsTarget && !options.target?.trim()) {
     throw new UsageError("Missing argument for " + command + " " + options.action);
   }
   if (options.action === "save" && !options.plugins) throw new UsageError("preset save requires --plugins");
   return options;
 }
 
-async function managePlugins({ action, target, id, icon, plugins }) {
+async function managePlugins({ action, target, id, icon, plugins, matchers, workspace }) {
   switch (action) {
     case "enable":
     case "disable":
@@ -101,7 +119,14 @@ async function managePlugins({ action, target, id, icon, plugins }) {
     case "list":
       return loadPresetState();
     case "save":
-      return savePreset({ id, name: target, icon, plugins: plugins.split(",").map((item) => item.trim()) });
+      return savePreset({ id, name: target, icon, plugins: plugins.split(",").map((item) => item.trim()),
+        matchers: matchers?.split(",") });
+    case "import":
+      return importPresets({ bundle: JSON.parse(readFileSync(target, "utf8").replace(/^\uFEFF/, "")) });
+    case "recommend":
+      return recommendPreset({
+        workspacePaths: [workspace ?? process.cwd()], presetState: loadPresetState(), startupAudit: auditStartup(),
+      });
     case "apply":
       return applyPreset({ id: target });
     case "delete":
@@ -112,6 +137,13 @@ async function managePlugins({ action, target, id, icon, plugins }) {
 }
 
 function formatChange(result) {
+  if (result.importedCount !== undefined) {
+    return "Imported " + result.importedCount + " · Updated " + result.updatedCount + " · Skipped " + result.skippedCount;
+  }
+  if (result.candidates) {
+    return result.recommendedPresetId ? result.recommendedPresetName + " (" + result.confidence + ") · " +
+      result.reason + (result.alreadyActive ? " Already active." : "") : result.reason;
+  }
   if (result.ok === false) return result.message + " " + result.fallbackCommand;
   if (result.presets) return table(["ID", "Name", "Plugins"], result.presets.map((p) => [p.id, p.name, p.plugins.join(", ")]));
   if (result.directory) return (result.enabled ? "Enabled " : "Disabled ") + result.directory;
@@ -219,7 +251,7 @@ function canonical(file) {
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 
-function writeHandoff(file, markdown) {
+function writeOutput(file, content) {
   const target = path.resolve(file);
   const directory = realpathSync(path.dirname(target));
   const basename = path.basename(target);
@@ -231,7 +263,7 @@ function writeHandoff(file, markdown) {
     throw new UsageError("Choose an output path other than the Antigravity configuration file");
   }
   const temporary = path.join(directory, ".agy-relay-" + randomUUID() + ".tmp");
-  writeFileSync(temporary, markdown, { encoding: "utf8", flag: "wx", mode: 0o600 });
+  writeFileSync(temporary, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
   try {
     renameSync(temporary, destination);
   } finally {
@@ -248,7 +280,18 @@ async function main() {
   }
   let result;
   let formatted;
-  if (command === "plugin" || command === "preset") {
+  if (options.action === "export") {
+    const content = JSON.stringify(exportPresets(), null, 2) + "\n";
+    if (options.out) writeOutput(options.out, content);
+    else process.stdout.write(content);
+    return;
+  } else if (command === "digest") {
+    result = await buildDigest({ days: options.days });
+    if (!json) {
+      const markdown = formatDigestMarkdown(result, { lang: options.lang });
+      formatted = options.md ? markdown : markdown.replace(/^#+ /gm, "");
+    }
+  } else if (command === "plugin" || command === "preset") {
     result = await managePlugins(options);
     if (result.ok === false) process.exitCode = 1;
     if (!json) formatted = formatChange(result);
@@ -265,7 +308,7 @@ async function main() {
     if (!id) throw new Error("No Antigravity session transcripts found");
     if (command === "handoff") {
       result = await generateHandoff(id, options);
-      if (options.out) writeHandoff(options.out, result.markdown);
+      if (options.out) writeOutput(options.out, result.markdown);
       formatted = result.markdown;
     } else {
       const analysis = await analyzeSession(id);

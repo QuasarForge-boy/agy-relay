@@ -1,7 +1,7 @@
 {
   "name": "agy-relay",
-  "version": "1.1.0",
-  "description": "Zero-patch KV-Cache diagnostics, latency waterfall, startup budget auditor, 1-click plugin & preset switcher, and 0-LLM session handoff MCP App & CLI for Google Antigravity.",
+  "version": "1.2.0",
+  "description": "Zero-patch KV-Cache diagnostics, live tail alerts, latency waterfall, categorized plugin & workspace scene switcher, cross-session digest cards, and 0-LLM handoff MCP App & CLI for Google Antigravity.",
   "type": "module",
   "license": "MIT",
   "engines": {

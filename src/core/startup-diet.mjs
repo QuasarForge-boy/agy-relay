@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import path from "node:path";
 import { visitJsonMembers } from "./json-fields.mjs";
 import { resolvePaths } from "./paths.mjs";
+import { safeDirectory } from "./preset-model.mjs";
 import { buildStartupReport } from "./startup-report.mjs";
 
 function directoryEntries(directory) {
@@ -191,7 +192,7 @@ function scanPlugins(configDir, skills, servers) {
   const root = path.join(configDir, "plugins");
   const plugins = [];
   for (const entry of directoryEntries(root)) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory() || !safeDirectory(entry.name)) continue;
     const folder = path.join(root, entry.name);
     const manifest = readJson(path.join(folder, "plugin.json"));
     const plugin = {

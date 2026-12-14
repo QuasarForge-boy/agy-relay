@@ -13,12 +13,12 @@ Find out why an Antigravity session is slowing down, switch plugin scenes in one
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>Diet &amp; Scene Presets (1-Click Plugin Switcher + Undo)</strong><br />
-      <img src="assets/screenshots/presets-en.webp" alt="AGY Relay — 20K customization budget, scene presets, undo bar, and live plugin switches" />
+      <strong>Categorized Plugins &amp; Workspace Scene Presets</strong><br />
+      <img src="assets/screenshots/presets-en.webp" alt="AGY Relay — Categorized compact plugin cards, workspace scene suggestion, JSON export/import, and 1-click plugin switches" />
     </td>
     <td width="50%" valign="top">
-      <strong>3-Layer Latency Waterfall &amp; Turn Metrics</strong><br />
-      <img src="assets/screenshots/latency-en.webp" alt="AGY Relay — 3-layer latency breakdown across model wait, tool execution, and async background wait" />
+      <strong>Multi-Day Digest &amp; 1200×630 Share Card Export</strong><br />
+      <img src="assets/screenshots/digest-en.webp" alt="AGY Relay — 7d/30d cache trend digest, cold-break cause share, and sanitized PNG report card export" />
     </td>
   </tr>
 </table>
@@ -35,18 +35,22 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 
 | View | What you can inspect |
 | --- | --- |
-| **X-Ray** | Context size, session-weighted KV-cache hit rate, 200K / 260K / 400K guide lines, and the causes and estimated waste of cold breaks |
+| **X-Ray** | Context size, session-weighted KV-cache hit rate, 200K / 260K / 400K guide lines, live tail watch with pre-compaction alerts, and cold-break attribution |
 | **Latency** | Model wait and generation, tool execution, background wait, slow tools, and the preceding tools associated with context growth |
 | **Handoff** | Editable Markdown with goals, constraints, files, commands, recent summaries, and an optional Git snapshot. Generation uses zero LLM tokens. |
-| **Diet & Presets** | One-click plugin switches, scene presets, a live 20,000-token budget, MCP schema sizes and name alerts, duplicate skills, and loose skill groups |
+| **Diet & Presets** | Categorized compact plugin cards (descriptions collapsed by default), workspace-aware scene recommendations, JSON preset export/import, one-click switches, and 20K budget diagnostics |
+| **Digest** | 7-day / 30-day session trends, cold-break cause share, top sessions by context, Markdown export, and sanitized 1200×630 PNG report cards |
 
-### New in v1.1.0
+### New in v1.2.0
 
-In **Diet & Presets**, pin plugins you always need, then choose **+ New Preset** to save a named scene. Edit or rename it anytime. **Apply** enables the selected and pinned plugins and disables the rest. **Undo** restores the enabled set from before the last application. Relay always stays pinned.
+- **Categorized Compact Plugin Deck**: Plugins auto-group by domain (`Core`, `Dev`, `Office`, `Creative`, `Browser`, `Other`) with status/category filter chips, search, flat/grouped toggle, and descriptions collapsed by default (click any title or `ⓘ` to inspect details).
+- **Workspace-Aware Scene Recommendations + Preset JSON Export/Import**: Attach optional `matchers` (e.g. `oh-package.json5`, `remotion.config.*`, `tailwind.config.*`) to any preset. Relay reads only level-1 workspace entries and suggests the right scene—never auto-toggling plugins without your click. Export clean JSON bundles (no local paths or snapshots) and merge-import safely.
+- **O(1) Live Tail Watch & Pre-Compaction Alerts**: Toggle **Live** in the session bar to incrementally poll byte offsets every 5 seconds while visible, with instant warnings at 260K / 360K+ and one-click jump to **0-LLM Handoff**.
+- **Cross-Session Digest & Shareable Card**: Inspect 7d/30d KV-Cache trends and export a 1200×630 Warm Obsidian / Warm Paper PNG report card offline under strict `img-src data:` CSP (zero local paths or private titles).
 
-Live switches use the official `agy plugin enable <dir>` and `agy plugin disable <dir>` commands. Relay never edits Antigravity’s `config.json`. Presets, pins, and one undo snapshot live in `presets.json` under the plugin data directory. Set `AGY_RELAY_DATA_DIR` to use a custom directory with the CLI.
+Live switches always use the official `agy plugin enable <dir>` and `agy plugin disable <dir>` commands and never edit Antigravity’s `config.json`. All write and management RPCs stay locked behind `visibility: ["app"]`.
 
-[Try the bilingual demo](https://quasarforge-boy.github.io/agy-relay/) with two sessions, six plugins, and three scenes. Switch between **Warm Obsidian** and **Warm Paper** or save the HTML for offline use. Demo changes reset on page reload.
+[Try the bilingual demo](https://quasarforge-boy.github.io/agy-relay/) with two sessions, six categorized plugins, three scenes, workspace recommendations, and 7d/30d digest cards. Switch between **Warm Obsidian** and **Warm Paper** or save the HTML for offline use. Demo changes reset on page reload.
 
 ## CLI
 
@@ -61,11 +65,15 @@ node ./bin/agy-relay.mjs handoff --max-chars 14000 --lang en --no-git --out hand
 node ./bin/agy-relay.mjs diet --json
 node ./bin/agy-relay.mjs plugin enable remotion-pack
 node ./bin/agy-relay.mjs plugin disable remotion-pack
-node ./bin/agy-relay.mjs preset save "Video Studio" --plugins remotion-pack,creative-pack --icon 🎬
+node ./bin/agy-relay.mjs preset save "Video Studio" --plugins remotion-pack,creative-pack --icon 🎬 --matchers remotion.config.*
 node ./bin/agy-relay.mjs preset list --json
+node ./bin/agy-relay.mjs preset recommend --workspace .
+node ./bin/agy-relay.mjs preset export --out presets.json
+node ./bin/agy-relay.mjs preset import presets.json
 node ./bin/agy-relay.mjs preset apply video-studio
 node ./bin/agy-relay.mjs preset undo
 node ./bin/agy-relay.mjs preset delete video-studio
+node ./bin/agy-relay.mjs digest --days 7 --md --lang en
 ```
 
 ## Architecture and measurements

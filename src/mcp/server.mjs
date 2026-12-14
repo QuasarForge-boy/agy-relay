@@ -5,19 +5,26 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { getDemoBundle } from "../core/demo-data.mjs";
+import { buildDigest } from "../core/digest.mjs";
 import { generateHandoff, redactSecretsText } from "../core/handoff.mjs";
+import { evaluateAlert, pollSessionDelta } from "../core/live-watch.mjs";
 import { togglePlugin } from "../core/plugin-control.mjs";
-import { applyPreset, deletePreset, loadPresetState, savePreset, togglePinnedPlugin, undoLastPreset } from "../core/presets.mjs";
-import { analyzeSession, listSessions } from "../core/sessions.mjs";
+import {
+  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, savePreset, togglePinnedPlugin, undoLastPreset,
+} from "../core/presets.mjs";
+import { shareableText } from "../core/redaction.mjs";
+import { analyzeSession, listSessions, sessionWorkspaceUris } from "../core/sessions.mjs";
 import { auditStartup } from "../core/startup-diet.mjs";
+import { parseWorkspacePath, recommendPreset, workspaceBasename } from "../core/workspace-match.mjs";
 
 const rootDir = fileURLToPath(new URL("../../", import.meta.url));
 const { version } = JSON.parse(readFileSync(path.join(rootDir, "package.json"), "utf8"));
 const protocolVersions = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const tabs = ["xray", "latency", "handoff", "diet"];
+const tabs = ["xray", "latency", "handoff", "diet", "digest"];
 const languages = ["en", "zh"];
 const rpcMethods = ["list_sessions", "analyze_session", "generate_handoff", "audit_startup", "get_demo_bundle",
-  "toggle_plugin", "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset"];
+  "toggle_plugin", "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset",
+  "match_workspace", "poll_session_delta", "get_digest", "export_presets", "import_presets"];
 const resource = {
   uri: "ui://agy-relay/app.html",
   name: "AGY Relay",
@@ -78,10 +85,32 @@ function optionsObject(value) {
 }
 
 function conversationId(value) {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new RpcError(-32602, "conversationId must be a nonempty string");
+  if (typeof value !== "string" || !value.trim() || /[\\/:\p{Cc}]|[. ]$/u.test(value)) {
+    throw new RpcError(-32602, "Expected a valid conversationId");
   }
   return value;
+}
+
+function only(params, keys) {
+  if (Object.keys(params).some((key) => !keys.includes(key))) throw new RpcError(-32602, "Unexpected parameter");
+}
+
+function publicSession({ workspaceUris, ...session }) {
+  return { ...session, title: shareableText(session.title), workspaceLabel: workspaceBasename(workspaceUris) };
+}
+
+function publicAnalysis(analysis, alert = evaluateAlert(analysis.cache)) {
+  const session = publicSession(analysis.session);
+  return { ...analysis, session, alert, workspaceLabel: session.workspaceLabel };
+}
+
+function presetRequest(action) {
+  try {
+    return action();
+  } catch (error) {
+    if (error instanceof TypeError) throw new RpcError(-32602, error.message);
+    throw error;
+  }
 }
 
 function oneOf(value, allowed, name) {
@@ -150,10 +179,50 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
     switch (method) {
       case "list_sessions": {
         const limit = nonnegativeInteger(params.limit === undefined ? 30 : params.limit, "limit");
-        return { sessions: await listSessions({ paths, limit }) };
+        return { sessions: (await listSessions({ paths, limit })).map(publicSession) };
       }
       case "analyze_session":
-        return analyzeSession(conversationId(params.conversationId), { paths });
+        return publicAnalysis(await analyzeSession(conversationId(params.conversationId), { paths }));
+      case "match_workspace": {
+        only(params, ["conversationId", "workspacePaths"]);
+        let { workspacePaths } = params;
+        if (workspacePaths !== undefined) {
+          if (params.conversationId !== undefined || !Array.isArray(workspacePaths) ||
+              !workspacePaths.every((input) => parseWorkspacePath(input))) {
+            throw new RpcError(-32602, "Specify local workspacePaths or a conversationId");
+          }
+        } else {
+          const id = params.conversationId === undefined ? undefined : conversationId(params.conversationId);
+          workspacePaths = await sessionWorkspaceUris(id, { paths });
+        }
+        return recommendPreset({ workspacePaths, presetState: loadPresetState({ paths }), startupAudit: auditStartup({ paths }) });
+      }
+      case "poll_session_delta": {
+        const fields = ["byteOffset", "prevSize", "prevBreakCount"];
+        only(params, ["conversationId", "prevMtimeMs", ...fields]);
+        if (params.conversationId !== undefined) conversationId(params.conversationId);
+        for (const field of fields) if (params[field] !== undefined) nonnegativeInteger(params[field], field);
+        if (params.prevMtimeMs !== undefined && (!Number.isFinite(params.prevMtimeMs) || params.prevMtimeMs < 0)) {
+          throw new RpcError(-32602, "prevMtimeMs must be a nonnegative number");
+        }
+        const delta = await pollSessionDelta({ ...params, paths });
+        if (delta.changed) delta.analysis = publicAnalysis(delta.analysis, delta.alert);
+        return delta;
+      }
+      case "get_digest": {
+        only(params, ["days", "limit"]);
+        const { days = 7, limit = 40 } = params;
+        if (!nonnegativeInteger(days, "days") || days > 90 || !nonnegativeInteger(limit, "limit") || limit > 100) {
+          throw new RpcError(-32602, "Expected days from 1 to 90 and limit from 1 to 100");
+        }
+        return buildDigest({ paths, days, limit });
+      }
+      case "export_presets":
+        only(params, []);
+        return exportPresets({ paths });
+      case "import_presets":
+        only(params, ["bundle", "mode"]);
+        return presetRequest(() => importPresets({ paths, bundle: optionsObject(params.bundle), mode: params.mode }));
       case "generate_handoff":
         return generateHandoff(conversationId(params.conversationId), {
           paths,
@@ -169,7 +238,9 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
       case "get_presets":
         return loadPresetState({ paths });
       case "save_preset":
-        return savePreset({ paths, id: params.id, name: params.name, icon: params.icon, plugins: params.plugins });
+        return presetRequest(() => savePreset({
+          paths, id: params.id, name: params.name, icon: params.icon, plugins: params.plugins, matchers: params.matchers,
+        }));
       case "delete_preset":
         return deletePreset({ paths, id: params.id });
       case "toggle_pin":
@@ -187,9 +258,9 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
     const tab = oneOf(args.tab === undefined ? "xray" : args.tab, tabs, "tab");
     const lang = oneOf(args.lang === undefined ? "en" : args.lang, languages, "lang");
     const requestedId = args.conversationId === undefined ? undefined : conversationId(args.conversationId);
-    const sessions = await listSessions({ paths });
+    const sessions = (await listSessions({ paths })).map(publicSession);
     const activeId = requestedId ?? sessions[0]?.conversationId;
-    const activeAnalysis = activeId ? await analyzeSession(activeId, { paths }) : null;
+    const activeAnalysis = activeId ? publicAnalysis(await analyzeSession(activeId, { paths })) : null;
     const startupAudit = auditStartup({ paths });
     const { budget } = startupAudit;
     const summary = lang === "zh"

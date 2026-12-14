@@ -1,10 +1,18 @@
 import { resolvePaths } from "./paths.mjs";
 import { assertValidPluginDir, runAgyPluginToggle } from "./plugin-control.mjs";
-import { finishChange, planChange, removePreset, setPin, upsert } from "./preset-model.mjs";
+import { exportPresetBundle, finishChange, importPresetBundle, planChange, removePreset, setPin, upsert } from "./preset-model.mjs";
 import { loadPresetState, persist } from "./preset-store.mjs";
 import { auditStartup } from "./startup-diet.mjs";
 
 export { loadPresetState };
+
+export function exportPresets({ paths } = {}) {
+  return exportPresetBundle(loadPresetState({ paths }));
+}
+
+export function importPresets({ paths, bundle, mode = "merge" } = {}) {
+  return persist(paths, importPresetBundle(loadPresetState({ paths }), bundle, { mode }));
+}
 
 export function savePreset({ paths, ...options }) {
   return persist(paths, upsert(loadPresetState({ paths }), options));

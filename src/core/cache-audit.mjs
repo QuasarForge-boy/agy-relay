@@ -7,6 +7,21 @@ export const DEFAULT_WATERMARKS = Object.freeze({
   compactRiskLine: 400000,
 });
 
+export function evaluateAlert(cache, { prevBreakCount = 0 } = {}) {
+  const { latestContextTokens, coldBreakCount, breaks } = cache;
+  if (latestContextTokens >= 360000) {
+    return { level: "critical", code: "near_compaction_400k", latestContextTokens, threshold: 400000 };
+  }
+  if (latestContextTokens >= 260000) {
+    return { level: "warning", code: "soft_260k", latestContextTokens, threshold: 260000 };
+  }
+  const latestBreak = breaks?.at(-1);
+  if (coldBreakCount > prevBreakCount && latestBreak?.wastedTokens >= 30000) {
+    return { level: "warning", code: "new_cold_break", latestContextTokens, latestBreak };
+  }
+  return { level: "none", code: "ok", latestContextTokens };
+}
+
 function breakCause(previous, current, gapSeconds, systemMessageBetween) {
   if (current.totalContext < previous.totalContext * 0.72) return "COMPACTION_RESET";
   if (previous.model && current.model && previous.model !== current.model) return "MODEL_SWITCH";

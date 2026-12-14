@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { resolvePaths } from "./paths.mjs";
-import { emptyState, safeDirectory, SELF_PLUGIN_ID } from "./preset-model.mjs";
+import { emptyState, normalizeMatchers, safeDirectory, SELF_PLUGIN_ID } from "./preset-model.mjs";
 
 const directoryList = (value) => Array.isArray(value) && value.every(safeDirectory);
 
@@ -19,6 +19,13 @@ export function loadPresetState({ paths } = {}) {
   const presets = state.presets.filter((preset) =>
     typeof preset?.id === "string" && preset.id && typeof preset.name === "string" &&
     preset.name.trim() && directoryList(preset.plugins));
+  for (const preset of presets) {
+    try {
+      preset.matchers = normalizeMatchers(preset.matchers ?? []);
+    } catch {
+      preset.matchers = [];
+    }
+  }
   const pins = Array.isArray(state.pinnedPlugins) ? state.pinnedPlugins.filter(safeDirectory) : [];
   return {
     schemaVersion: 1, presets, pinnedPlugins: [...new Set([SELF_PLUGIN_ID, ...pins])],

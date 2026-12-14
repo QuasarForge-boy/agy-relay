@@ -2,6 +2,18 @@ import { redactSecretsText } from "./redaction.mjs";
 
 const tokenBudget = 20000;
 const severityOrder = { high: 0, medium: 1, low: 2 };
+const categories = [
+  ["core", /\b(agent|subagent|relay|hub|migrated|goldfish|settings|mcp-doctor)\b/],
+  ["office", /\b(gdocs|gdrive|gmail|gslides|gsheets|gcalendar|office|word|excel|docs|drive|slides|sheets|calendar|notion|linear|mail)\b/],
+  ["browser", /\b(chrome|cdp|devtools|browser|playwright|puppeteer|web-audit)\b/],
+  ["creative", /\b(blender|comfy|comfyui|remotion|video|creative|design|stitch|ui-learn|figma|canva|image|media|3d)\b/],
+  ["dev", /\b(hm-pack|harmony|arkui|arkcli|deveco|ohos|cloud|sdk|cli|docker|supabase|vercel|cloudflare|github|git|code|dev)\b/],
+];
+
+function categoryFor(directory, name, displayName, description) {
+  const text = [directory, name, displayName, description].join(" ").toLowerCase();
+  return categories.find(([, pattern]) => pattern.test(text))?.[0] ?? "other";
+}
 
 function safe(text) {
   return redactSecretsText(text).text;
@@ -151,6 +163,7 @@ export function buildStartupReport({ plugins, skills, servers }) {
     plugins: plugins.map(({ directory, name, displayName, description, enabled, skillCount, subagentCount, ruleCount, hookCount }) => ({
       directory: safe(directory), name: safe(name), enabled, skillCount, subagentCount, ruleCount, hookCount,
       displayName: safe(displayName || name), description: safe(description || ""),
+      category: categoryFor(directory, name, displayName, description),
       mcpCount: mcps.get("plugin:" + directory) ?? 0,
       estimatedTokens: Math.ceil((chars.get("plugin:" + directory) ?? 0) / 4),
     })),
