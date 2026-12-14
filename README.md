@@ -41,7 +41,12 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 | **Diet & Presets** | Categorized compact plugin cards (descriptions collapsed by default), workspace-aware scene recommendations, JSON preset export/import, one-click switches, and 20K budget diagnostics |
 | **Digest** | 7-day / 30-day session trends, cold-break cause share, top sessions by context, Markdown export, and sanitized 1200×630 PNG report cards |
 
-### New in v1.3.0
+### New in v1.4.0
+
+- **VS Code / DeskMind Industrial Workbench UI**: Complete visual overhaul replacing rounded web cards with a razor-sharp anodized charcoal IDE shell (`36px` command titlebar, `46px` activity bar with live status badges, `34px` editor tab bar, `26px` session telemetry breadcrumb, `24px` bottom status bar, and `2px`-radius high-density plugin rows) that blends natively into Antigravity's side pane. Both Dark Charcoal and crisp Light IDE themes are supported.
+- **Matching Industrial Digest Share Card**: Updated the 1200×630 offline PNG report card to the same cast-iron telemetry dashboard aesthetic.
+
+### Included in v1.3.0
 
 - **Curated Starter Templates (`presets/catalog.json`)**: Open **✨ Templates** in **Diet & Presets** to pick from 6 built-in bilingual starter scenes (`Minimal Coding`, `Frontend & UI Studio`, `Google Workspace Office`, `Video & 3D Studio`, `Mobile & HarmonyOS`, `Web Audit & Debug`). Each template automatically adapts to the plugins installed on your machine—skipping missing ones gracefully—and credits community contributors (`@github-handle`) right in the card.
 - **Switch & Relay Workflow**: Click the **🔁 Switch & Relay** icon on any scene card to apply that scene's plugins, immediately switch to **Handoff**, and generate a fresh 0-LLM redacted handoff so you can **Launch New Chat** with a clean KV-Cache.
@@ -56,7 +61,7 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 
 Live switches always use the official `agy plugin enable <dir>` and `agy plugin disable <dir>` commands and never edit Antigravity’s `config.json`. All write and management RPCs stay locked behind `visibility: ["app"]`.
 
-[Try the bilingual demo](https://quasarforge-boy.github.io/agy-relay/) with two sessions, six categorized plugins, three scenes, workspace recommendations, and 7d/30d digest cards. Switch between **Warm Obsidian** and **Warm Paper** or save the HTML for offline use. Demo changes reset on page reload.
+[Try the bilingual demo](https://quasarforge-boy.github.io/agy-relay/) with two sessions, six categorized plugins, three scenes, curated templates, workspace recommendations, and 7d/30d digest cards. Switch between **Dark Workbench** and **Light IDE** themes or save the HTML for offline use. Demo changes reset on page reload.
 
 ## CLI
 

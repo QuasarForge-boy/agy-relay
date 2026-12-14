@@ -72,22 +72,22 @@ export function digestView(state, t) {
 export function buildShareCardSvg(d, { lang = "en", theme = "dark", startupAudit = null } = {}) {
   const zh = lang === "zh";
   const c = theme === "light"
-    ? { bg: "#f8f5ef", card: "#fff", line: "#ded5c7", fg: "#1c1714", sub: "#5a4f45", acc: "#b86f10", lil: "#7055a5", sag: "#3f722b", ros: "#a6375b", well: "#efe8dd" }
-    : { bg: "#0f0b07", card: "#181310", line: "#302922", fg: "#f4ede6", sub: "#b7a99d", acc: "#e2a044", lil: "#9b8bc4", sag: "#7fb069", ros: "#c9738f", well: "#241e19" };
+    ? { bg: "#ffffff", bar: "#f3f5f8", card: "#f8f9fb", line: "#d4dbe4", fg: "#1b1f24", sub: "#4b5563", acc: "#b86b0d", lil: "#6639ba", sag: "#1a7f37", ros: "#cf222e", well: "#e8ecf1" }
+    : { bg: "#101215", bar: "#141619", card: "#171a1e", line: "#262a31", fg: "#e6e8eb", sub: "#a4acb8", acc: "#e69530", lil: "#a78bfa", sag: "#3fb950", ros: "#f85149", well: "#1d2127" };
   const R = (x, y, w, h, r, f, s = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"${s ? ` stroke="${s}"` : ""}/>`;
   const T = (x, y, txt, f, sz, w = 600, a = "") => `<text x="${x}" y="${y}" fill="${f}" font-size="${sz}" font-weight="${w}"${a ? ` text-anchor="${a}"` : ""}>${txt}</text>`;
   const buckets = d.dailyBuckets;
   const maxP = buckets.reduce((m, b) => Math.max(m, b.peakContextTokens), 1e4);
-  const step = 620 / Math.max(1, buckets.length), bw = Math.max(6, Math.min(28, step * 0.62));
+  const step = 620 / Math.max(1, buckets.length), bw = Math.max(6, Math.min(28, step * 0.6));
   const bars = buckets.map((b, i) => {
     const bh = b.sessions ? Math.max(6, Math.round((b.peakContextTokens / maxP) * 140)) : 4;
-    return R(Math.round(78 + i * step + (step - bw) / 2), 472 - bh, bw.toFixed(1), bh, 4, !b.sessions ? c.well : b.coldBreaks ? c.ros : c.lil);
+    return R(Math.round(78 + i * step + (step - bw) / 2), 472 - bh, bw.toFixed(1), bh, 2, !b.sessions ? c.well : b.coldBreaks ? c.ros : c.lil);
   }).join("");
   const causes = d.causeBreakdown.slice(0, 3).map((item, idx) => {
     const y = 362 + idx * 48;
     return T(760, y, escape(causeName(item.cause, lang)), c.fg, 16) +
       T(1110, y, `×${item.count} · −${compact(item.wastedTokens)}`, c.sub, 14, 500, "end") +
-      R(760, y + 10, 350, 8, 4, c.well) + R(760, y + 10, Math.max(8, Math.round(350 * item.share)), 8, 4, c.ros);
+      R(760, y + 10, 350, 7, 2, c.well) + R(760, y + 10, Math.max(8, Math.round(350 * item.share)), 7, 2, c.ros);
   }).join("");
   const bp = startupAudit?.budget?.budgetPct;
   const kpis = [
@@ -95,8 +95,8 @@ export function buildShareCardSvg(d, { lang = "en", theme = "dark", startupAudit
     [zh ? "缓存中断浪费" : "BREAK WASTE", `${d.totalWastedTokens ? "−" : ""}${compact(d.totalWastedTokens)}`, c.ros],
     [zh ? "活跃工程耗时" : "ACTIVE TIME", seconds(d.totalActiveSec), c.lil],
     [zh ? "启动定制预算" : "STARTUP BUDGET", Number.isFinite(bp) ? `${fixed(bp)}%` : "—", c.acc],
-  ].map(([l, v, t], i) => R(56 + i * 276, 142, 260, 122, 14, c.card, c.line) + T(78 + i * 276, 176, l, c.sub, 13) + T(78 + i * 276, 232, escape(v), t, 40, 700)).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="0"><stop offset="0%" stop-color="${c.lil}"/><stop offset="45%" stop-color="${c.acc}"/><stop offset="100%" stop-color="${c.sag}"/></linearGradient></defs>${R(0, 0, 1200, 630, 0, c.bg)}${R(0, 0, 1200, 6, 0, "url(#g)")}<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif">${T(56, 72, `AGY RELAY · ${d.days}D DIGEST`, c.acc, 16, 700)}${T(56, 114, zh ? "Antigravity 会话性能与缓存战报" : "Antigravity Cache &amp; Latency Digest", c.fg, 34, 700)}${T(1144, 72, escape(`${buckets[0]?.date ?? ""} – ${buckets.at(-1)?.date ?? ""} UTC`), c.sub, 15, 500, "end")}${T(1144, 106, `${count(d.sessionCount)} ${zh ? "会话" : "sessions"} · ${count(d.totalSteps)} ${zh ? "步" : "steps"} · ${zh ? "峰值" : "Peak"} ${compact(d.peakContextTokens)}`, c.sub, 15, 500, "end")}${kpis}${R(56, 286, 664, 236, 14, c.card, c.line)}${T(78, 320, zh ? "每日上下文峰值分布" : "Daily Peak Context", c.fg, 18, 650)}${bars}${T(78, 502, escape(buckets[0]?.date ?? ""), c.sub, 13, 500)}${T(698, 502, escape(buckets.at(-1)?.date ?? ""), c.sub, 13, 500, "end")}${R(738, 286, 406, 236, 14, c.card, c.line)}${T(760, 320, zh ? "主要破冰归因" : "Top Cold-Break Causes", c.fg, 18, 650)}${causes || T(760, 390, zh ? "0 次缓存中断 · 全程高命中" : "Zero cold breaks recorded", c.sag, 18)}<line x1="56" y1="556" x2="1144" y2="556" stroke="${c.line}"/>${T(56, 592, "Standard Sandboxed · 0 .asar · 0 CDP · 0 Telemetry", c.sub, 15, 500)}${T(1144, 592, "github.com/QuasarForge-boy/agy-relay", c.acc, 15, 650, "end")}</g></svg>`;
+  ].map(([l, v, t], i) => R(56 + i * 276, 142, 260, 122, 3, c.card, c.line) + R(56 + i * 276, 142, 260, 3, 0, t) + T(78 + i * 276, 178, l, c.sub, 12.5) + T(78 + i * 276, 232, escape(v), t, 38, 700)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">${R(0, 0, 1200, 630, 0, c.bg)}${R(0, 0, 1200, 3, 0, c.acc)}${R(0, 560, 1200, 70, 0, c.bar)}<g font-family="'Segoe UI','JetBrains Mono',Consolas,'Microsoft YaHei',sans-serif">${T(56, 70, `AGY RELAY // ${d.days}D TELEMETRY DIGEST`, c.acc, 14, 700)}${T(56, 112, zh ? "Antigravity 会话性能与缓存战报" : "Antigravity Cache &amp; Latency Digest", c.fg, 32, 700)}${T(1144, 70, escape(`${buckets[0]?.date ?? ""} – ${buckets.at(-1)?.date ?? ""} UTC`), c.sub, 14, 500, "end")}${T(1144, 104, `${count(d.sessionCount)} ${zh ? "会话" : "sessions"} · ${count(d.totalSteps)} ${zh ? "步" : "steps"} · ${zh ? "峰值" : "Peak"} ${compact(d.peakContextTokens)}`, c.sub, 14, 500, "end")}${kpis}${R(56, 286, 664, 240, 3, c.card, c.line)}${T(78, 320, zh ? "每日上下文峰值分布" : "DAILY PEAK CONTEXT", c.fg, 16, 700)}${bars}${T(78, 504, escape(buckets[0]?.date ?? ""), c.sub, 12.5, 500)}${T(698, 504, escape(buckets.at(-1)?.date ?? ""), c.sub, 12.5, 500, "end")}${R(738, 286, 406, 240, 3, c.card, c.line)}${T(760, 320, zh ? "主要破冰归因" : "TOP COLD-BREAK CAUSES", c.fg, 16, 700)}${causes || T(760, 390, zh ? "0 次缓存中断 · 全程高命中" : "Zero cold breaks recorded", c.sag, 17)}<line x1="0" y1="560" x2="1200" y2="560" stroke="${c.line}"/>${T(56, 601, "STANDARD SANDBOXED  ·  0 .ASAR  ·  0 CDP  ·  0 TELEMETRY", c.sub, 13, 600)}${T(1144, 601, "github.com/QuasarForge-boy/agy-relay", c.acc, 14, 700, "end")}</g></svg>`;
 }
 
 export async function exportShareCardPng(d, opts) {

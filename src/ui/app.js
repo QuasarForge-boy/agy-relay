@@ -67,44 +67,81 @@ function setLanguage(next) {
 }
 
 function header(t) {
-  return `<div class="brand"><span class="brand-mark">${icon("relay")}</span><span>AGY <strong>Relay</strong></span></div>
-    <div class="header-controls">
-      <span class="mode"><i></i>${demo ? t.demo : t.local}</span>
+  const sessions = state.sessions.some(({ conversationId }) => conversationId === state.sessionId) || !state.analysis
+    ? state.sessions : [state.analysis.session, ...state.sessions];
+  const index = sessions.findIndex((s) => s.conversationId === state.sessionId);
+  return `<div class="tb-left">
+      <div class="brand"><span class="brand-mark">${icon("relay")}</span><span>AGY RELAY</span></div>
+      <span class="mode-pill"><i></i>${demo ? "DEMO" : "LOCAL"}</span>
+    </div>
+    <div class="tb-center">
+      <div class="cmd-bar">
+        <label class="session-field" for="session"><span>${t.session}</span>
+          <span class="select-wrap"><select id="session" ${sessions.length ? "" : "disabled"}>
+            ${sessions.length ? sessions.map((session) => {
+              const id = session.conversationId;
+              const label = demo ? (id === "demo-heavy" ? t.heavy : t.lean) : session.title || id;
+              return `<option value="${escape(id)}" ${state.sessionId === id ? "selected" : ""}>${escape(label)}</option>`;
+            }).join("") : `<option>${state.loading ? t.loading : t.noSessions}</option>`}
+          </select>${icon("chevron")}</span></label>
+        <button type="button" class="button icon-button" id="prev-session" title="${t.previous}" aria-label="${t.previous}" ${index <= 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="button icon-button" id="next-session" title="${t.next}" aria-label="${t.next}" ${index < 0 || index >= sessions.length - 1 ? "disabled" : ""}>↓</button>
+        <button type="button" class="button live-btn" id="live-toggle" aria-pressed="${state.live}" title="${state.live ? t.liveOn : t.liveOff}" ${state.sessionId ? "" : "disabled"}><i></i><span>${t.live}</span></button>
+        ${button("refresh", t.refresh, "refresh", state.loading || state.pending ? "disabled" : "", "sm")}
+      </div>
+    </div>
+    <div class="tb-right">
       <div class="languages" role="group" aria-label="${t.language}">
         <button type="button" id="lang-en" data-lang="en" lang="en" aria-pressed="${state.lang === "en"}">EN</button>
-        <button type="button" id="lang-zh" data-lang="zh" lang="zh-CN" aria-pressed="${state.lang === "zh"}">简体中文</button>
+        <button type="button" id="lang-zh" data-lang="zh" lang="zh-CN" aria-pressed="${state.lang === "zh"}">中文</button>
       </div>
       ${demo ? `<button type="button" id="theme" class="button icon-button" aria-label="${t.theme}" title="${t.theme}">${icon(root.dataset.theme === "dark" ? "sun" : "moon")}</button>` : ""}
     </div>`;
 }
 
-function sessionPicker(t) {
-  const sessions = state.sessions.some(({ conversationId }) => conversationId === state.sessionId) || !state.analysis
-    ? state.sessions : [state.analysis.session, ...state.sessions];
-  const index = sessions.findIndex((s) => s.conversationId === state.sessionId);
+function activityBar(t) {
+  const breaks = state.analysis?.cache?.coldBreakCount || 0;
+  const activePlugins = state.startupAudit?.plugins?.filter((p) => p.enabled).length ?? 0;
+  const badgeFor = (tab) => {
+    if (tab === "xray" && breaks) return `<span class="act-badge err">${breaks}</span>`;
+    if (tab === "diet" && activePlugins) return `<span class="act-badge">${activePlugins}</span>`;
+    return "";
+  };
+  return `<div class="act-group">${tabs.map((tab) =>
+    `<button type="button" class="act-btn" data-tab="${tab}" aria-selected="${state.tab === tab}" title="${t[tab]}" aria-label="${t[tab]}">${icon(tab)}${badgeFor(tab)}</button>`).join("")}</div>`;
+}
+
+function sessionBreadcrumb(t) {
   const { session, cache, latency } = state.analysis ?? {};
+  const sessions = state.sessions;
+  const index = sessions.findIndex((s) => s.conversationId === state.sessionId);
   const title = demo && session && state.lang === "zh" ? (index === 0 ? t.heavy : t.lean) : session?.title;
   const id = state.sessionId;
-  return `<div class="session-info">${session ? `<div class="session-name"><strong title="${escape(title)}">${escape(title || id)}</strong>${healthBadge(cache, t)}</div>
-    <div class="session-meta">
-      <button id="copy-id" title="${escape(id)}" aria-label="${t.copyId}"><code>${escape(id.length > 16 ? id.slice(0, 8) + "…" + id.slice(-5) : id)}</code>${icon("copy")}</button>
-      <span>${t.model} <b>${escape(cache.timeline.at(-1)?.model || t.unknown)}</b></span>
-      <span>${t.context} <b>${compact(cache.latestContextTokens)}</b></span>
-      <span>${t.cacheHit} <b>${percent(cache.overallCacheHitRate)}</b></span>
-      <span>${t.activeTime} <b>${seconds(latency.totals.activeSec)}</b></span>
-    </div>` : state.loading ? t.loading : t.noSessions}</div>
-    <div class="session-tools"><label class="field session-field" for="session"><span>${t.session}</span>
-    <span class="select-wrap"><select id="session" ${sessions.length ? "" : "disabled"}>
-      ${sessions.length ? sessions.map((session) => {
-        const id = session.conversationId;
-        const label = demo ? (id === "demo-heavy" ? t.heavy : t.lean) : session.title || id;
-        return `<option value="${escape(id)}" ${state.sessionId === id ? "selected" : ""}>${escape(label)}</option>`;
-      }).join("") : `<option>${state.loading ? t.loading : t.noSessions}</option>`}
-    </select>${icon("chevron")}</span></label>
-    <button class="button icon-button" id="prev-session" title="${t.previous}" aria-label="${t.previous}" ${index <= 0 ? "disabled" : ""}>↑</button>
-    <button class="button icon-button" id="next-session" title="${t.next}" aria-label="${t.next}" ${index < 0 || index >= sessions.length - 1 ? "disabled" : ""}>↓</button>
-    <button type="button" class="button live-btn" id="live-toggle" aria-pressed="${state.live}" title="${state.live ? t.liveOn : t.liveOff}" ${state.sessionId ? "" : "disabled"}><i></i><span>${t.live}</span></button>
-    ${button("refresh", t.refresh, "refresh", state.loading || state.pending ? "disabled" : "")}</div>`;
+  if (!session) return `<div class="bc-left"><span>${state.loading ? t.loading : t.noSessions}</span></div>`;
+  const shortId = id.length > 16 ? id.slice(0, 8) + "…" + id.slice(-5) : id;
+  const ws = state.analysis.workspaceLabel ? `<span>${escape(state.analysis.workspaceLabel)}</span><span class="bc-sep">/</span>` : "";
+  return `<div class="bc-left">${ws}<span class="bc-title" title="${escape(title)}">${escape(title || id)}</span><span class="bc-sep">·</span>
+      <button type="button" id="copy-id" title="${escape(id)}" aria-label="${t.copyId}"><code>${escape(shortId)}</code>${icon("copy")}</button></div>
+    <div class="bc-right">
+      <span class="bc-stat">${t.model} <b>${escape(cache.timeline.at(-1)?.model || t.unknown)}</b></span>
+      <span class="bc-stat">${t.context} <b>${compact(cache.latestContextTokens)}</b></span>
+      <span class="bc-stat">${t.cacheHit} <b>${percent(cache.overallCacheHitRate)}</b></span>
+      <span class="bc-stat">${t.activeTime} <b>${seconds(latency.totals.activeSec)}</b></span>
+    </div>`;
+}
+
+function statusBar(t) {
+  const b = state.startupAudit?.budget;
+  const budgetTxt = b ? `${t.budgetShort} ${b.budgetPct.toFixed(1)}% (${b.activeSkills}/${b.totalSkills})` : "";
+  const cls = b && b.budgetPct >= 70 ? "sb-warn" : "sb-ok";
+  return `<div class="sb-seg">
+      <span class="sb-item">${icon("shield")}<span>${demo ? t.offline : t.localFooter}</span></span>
+      ${budgetTxt ? `<span class="sb-item ${cls}">${budgetTxt}</span>` : ""}
+    </div>
+    <div class="sb-seg">
+      <span class="sb-item sb-hide">${state.live ? "LIVE · 5s" : "READY"}</span>
+      <span class="sb-item">AGY Relay v1.4.0</span>
+    </div>`;
 }
 
 function alertBanner(t) {
@@ -145,15 +182,14 @@ function render() {
   chartCleanup = null;
   root.lang = state.lang === "zh" ? "zh-CN" : "en";
   byId("header").innerHTML = header(t);
-  byId("session-header").innerHTML = sessionPicker(t);
+  byId("activity").innerHTML = activityBar(t);
+  byId("session-header").innerHTML = sessionBreadcrumb(t);
   byId("tabs").setAttribute("aria-label", t.views);
   byId("tabs").innerHTML = tabs.map((tab) => `<button type="button" role="tab" id="tab-${tab}" data-tab="${tab}" aria-controls="panel" aria-selected="${state.tab === tab}" tabindex="${state.tab === tab ? 0 : -1}">${icon(tab)}<span>${t[tab]}</span></button>`).join("");
+  byId("tab-actions").innerHTML = state.analysis?.cache ? healthBadge(state.analysis.cache, t) : "";
   const panel = byId("panel");
   panel.setAttribute("aria-labelledby", `tab-${state.tab}`);
   panel.setAttribute("aria-busy", String(state.loading));
-  const hero = `<div class="hero"><div class="hero-copy">
-      <div class="hero-title"><span class="kicker">§ 0${tabs.indexOf(state.tab) + 1}</span><h1>${t[`${state.tab}Title`]}</h1></div>
-      <p>${t[`${state.tab}Intro`]}</p></div></div>`;
 
   let content;
   const topBanner = alertBanner(t) + (state.tab === "xray" ? recBanner(state, t) : "");
@@ -174,8 +210,8 @@ function render() {
   } else {
     content = handoffView(state, t, launchHint());
   }
-  panel.innerHTML = hero + topBanner + content;
-  byId("footer").innerHTML = `<span>${icon("shield")}${demo ? t.offline : t.localFooter}</span><span>AGY Relay</span>`;
+  panel.innerHTML = `<div class="wb-inner">${topBanner}${content}</div>`;
+  byId("footer").innerHTML = statusBar(t);
 
   for (const mark of panel.querySelectorAll("[data-fill]")) mark.style.width = `${mark.dataset.fill}%`;
   for (const mark of panel.querySelectorAll("[data-offset]")) mark.style.left = `${mark.dataset.offset}%`;
@@ -383,7 +419,7 @@ async function connectHost() {
   state.loading = true;
   state.error = "";
   render();
-  app = new App({ name: "AGY Relay", version: "1.3.0" });
+  app = new App({ name: "AGY Relay", version: "1.4.0" });
   app.ontoolinput = ({ arguments: args = {} }) => {
     toolInput = args;
     if (!userLang) setLanguage(args.lang);
@@ -521,9 +557,19 @@ async function handleImportPresets() {
   }
 }
 
+byId("header").addEventListener("change", ({ target }) => {
+  if (target.id === "session") switchSession(target.value);
+});
 byId("header").addEventListener("click", (event) => {
   const target = event.target.closest("button");
-  if (target?.dataset.lang) {
+  const picker = byId("session");
+  if (target?.id === "prev-session" || target?.id === "next-session") {
+    switchSession(picker.options[picker.selectedIndex + (target.id === "next-session" ? 1 : -1)].value);
+  } else if (target?.id === "live-toggle") {
+    setLive(!state.live);
+  } else if (target?.id === "refresh") {
+    demo ? loadDemo() : void loadHost();
+  } else if (target?.dataset.lang) {
     const previous = state.handoffOptions.lang;
     userLang = true;
     setLanguage(target.dataset.lang);
@@ -535,11 +581,15 @@ byId("header").addEventListener("click", (event) => {
       }
     }
     render();
-  }
-  if (target?.id === "theme") {
+  } else if (target?.id === "theme") {
     applyDocumentTheme(root.dataset.theme === "dark" ? "light" : "dark");
     render();
   }
+});
+
+byId("activity").addEventListener("click", (event) => {
+  const target = event.target.closest("[data-tab]");
+  if (target) chooseTab(target.dataset.tab);
 });
 
 byId("tabs").addEventListener("click", (event) => {
@@ -561,14 +611,8 @@ function switchSession(id) {
   else void loadHost({ sessionId: id, onlySession: true });
 }
 
-byId("session-header").addEventListener("change", ({ target }) => switchSession(target.value));
 byId("session-header").addEventListener("click", async (event) => {
   const target = event.target.closest("button");
-  const picker = byId("session");
-  if (target?.id === "prev-session" || target?.id === "next-session") {
-    switchSession(picker.options[picker.selectedIndex + (target.id === "next-session" ? 1 : -1)].value);
-  }
-  if (target?.id === "live-toggle") setLive(!state.live);
   if (target?.id === "copy-id") {
     if (await copyText(state.sessionId, tr().idCopied)) return;
     const field = document.createElement("textarea");
@@ -580,7 +624,6 @@ byId("session-header").addEventListener("click", async (event) => {
     field.remove();
     notify(copied ? tr().idCopied : state.sessionId);
   }
-  if (target?.id === "refresh") demo ? loadDemo() : void loadHost();
 });
 
 async function changePlugins(method, params) {

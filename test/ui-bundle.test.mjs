@@ -33,8 +33,9 @@ for (const file of files) {
     assert.ok(csp && css && encoded && loader, "Missing CSP, inline stylesheet, SDK payload, or loader");
     assert.doesNotMatch(css, /@import\b|url\(\s*['"]?(?:https?:)?\/\//i);
     assert.doesNotMatch(html, /<(?:img|iframe|source|link)\b[^>]*(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
-    for (const token of ["#0f0b07", "#f8f5ef", "#e2a044", "#b86f10", "--c-sage", "--c-lilac", "--c-rose",
-      "--c-wheat", "--c-azure", ".eyebrow-rule", "data:image/svg+xml", ".sparkline", ".ruler", ".metrics", ".tbl-scroll", ".kicker"]) {
+    for (const token of ["#101215", "#141619", "#171a1e", "#e69530", "#3fb950", "#f85149", "#79a7d3",
+      ".ide-root", ".titlebar", ".activity-bar", ".tab-bar", ".breadcrumb", ".statusbar",
+      ".sparkline", ".ruler", ".metrics", ".tbl-scroll"]) {
       assert.ok(css.includes(token), `Missing visual token ${token}`);
     }
     assert.match(css, /\[data-theme=light\]|\[data-theme="light"\]/);
@@ -141,7 +142,7 @@ test("v1.2 UI renders categorized compact plugin cards, workspace banner, digest
   assert.match(dgHtml, /class="digest-svg"/);
   const svg = buildShareCardSvg(state.digest, { lang: "zh", theme: "dark", startupAudit: state.startupAudit });
   assert.match(svg, /^<svg[^>]+width="1200" height="630"/);
-  assert.match(svg, /AGY RELAY · 7D DIGEST/);
+  assert.match(svg, /AGY RELAY \/\/ 7D TELEMETRY DIGEST/);
   assert.doesNotMatch(svg, /Investigate a slow dashboard build/);
   assert.match(digestMarkdown(state.digest, { lang: "en", startupAudit: state.startupAudit }), /7-day session digest/);
 });

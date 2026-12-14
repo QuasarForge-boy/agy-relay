@@ -41,7 +41,12 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 | **启动与预设** | 按领域自动分类且默认收起简介的紧凑插件卡片、工作区智能场景推荐、预设 JSON 导入/导出、一键热开关与 20K 预算体检 |
 | **周报** | 近 7 天 / 30 天跨会话缓存趋势、破冰原因占比、高上下文会话排行、Markdown 周报与 1200×630 脱敏战报 PNG 导出 |
 
-### v1.3.0 新功能
+### v1.4.0 新功能
+
+- **VS Code / DeskMind 精密工业工作台 UI 重构**：彻底告别圆角网页卡片感，全新采用阳极氧化铸铁冷炭灰 IDE 骨架（`36px` 命令顶栏 + `46px` 带微角标的左侧活动栏 + `34px` Editor Tab 栏 + `26px` 会话指标面包屑 + `24px` 底部状态栏 + `2px` 锐角高密度插件单元格），放进 Antigravity 侧边栏浑然一体；同时支持深色铸铁与浅色 IDE 双主题。
+- **同款精密仪表盘战报卡**：1200×630 离线 PNG 分享卡同步升级为铸铁工业遥测风格。
+
+### v1.3.0 核心能力
 
 - **官方与社区精选预设模板库（`presets/catalog.json`）**：在「启动与预设」中点击 **✨ 模板库**，开箱即选 6 套双语常用场景（极速纯码 / 前端视觉设计台 / 办公文档套件 / 视频与三维创作 / 移动与鸿蒙开发 / 浏览器调试排障）。模板自动适配你本机已装插件（未装自动安全跳过或按领域兜底），并直接署名展示贡献者 `@github-id`。
 - **「切场并交接」黄金闭环工作流**：点击任意场景卡片上的 **🔁 切场并交接** 图标，一键完成「应用该场景插件 → 跳转交接页生成最新 0-LLM 脱敏交接包 → 提醒点击启动新会话」，彻底避免旧会话中途切插件导致 KV-Cache 前缀打穿。
@@ -56,7 +61,7 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 
 一键开关全程调用官方 `agy plugin enable/disable`，绝不手改 Antigravity 的 `config.json`，全部管理 RPC 锁定在 `visibility: ["app"]`。
 
-[打开中英文交互演示](https://quasarforge-boy.github.io/agy-relay/)，免安装体验分类紧凑插件卡片、工作区推荐、实时预警与 7/30 天周报战报卡导出，可切换 **Warm Obsidian（暖曜黑）** 与 **Warm Paper（暖纸白）** 主题。
+[打开中英文交互演示](https://quasarforge-boy.github.io/agy-relay/)，免安装体验 VS Code 工业工作台界面、精选模板库、工作区推荐、实时预警与 7/30 天周报战报卡导出，可一键切换 **深色铸铁工作台** 与 **浅色 IDE** 主题。
 
 ## CLI
 
