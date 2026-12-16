@@ -27,6 +27,8 @@ const paths = {
   upload: '<path d="M10 12.5V3m0 0L6.5 6.5M10 3l3.5 3.5M4 15.5h12"/>',
   layers: '<path d="m10 3 7 4-7 4-7-4zm-7 7.5 7 4 7-4M3 14l7 4 7-4"/>',
   close: '<path d="m5.5 5.5 9 9m0-9-9 9"/>',
+  eye: '<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10Z"/><circle cx="10" cy="10" r="2.2"/>',
+  eyeOff: '<path d="M3 3l14 14M8.5 5.2A7.8 7.8 0 0 1 10 5c5 0 8 5 8 5a13 13 0 0 1-2.6 3.1M5.4 6.9A13 13 0 0 0 2 10s3 5 8 5c1 0 2-.2 2.9-.5"/>',
 };
 
 export function icon(name) {

@@ -33,9 +33,9 @@ for (const file of files) {
     assert.ok(csp && css && encoded && loader, "Missing CSP, inline stylesheet, SDK payload, or loader");
     assert.doesNotMatch(css, /@import\b|url\(\s*['"]?(?:https?:)?\/\//i);
     assert.doesNotMatch(html, /<(?:img|iframe|source|link)\b[^>]*(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
-    for (const token of ["#101215", "#141619", "#171a1e", "#e69530", "#3fb950", "#f85149", "#79a7d3",
+    for (const token of ["#0d0f12", "#111317", "#14171c", "#f0a43b", "#ffe0a3", "#7dd3fc", "#ea5455",
       ".ide-root", ".titlebar", ".activity-bar", ".tab-bar", ".breadcrumb", ".statusbar",
-      ".sparkline", ".ruler", ".metrics", ".tbl-scroll"]) {
+      ".aurora-focus", ".aurora-edge", ".sparkline", ".ruler", ".metrics", ".tbl-scroll"]) {
       assert.ok(css.includes(token), `Missing visual token ${token}`);
     }
     assert.match(css, /\[data-theme=light\]|\[data-theme="light"\]/);
@@ -43,10 +43,11 @@ for (const file of files) {
     const sdkBundle = gunzipSync(Buffer.from(encoded, "base64")).toString("utf8");
     assert.doesNotThrow(() => new Script(loader));
     assert.doesNotThrow(() => new Script(sdkBundle));
-    for (const key of ["copy-id", "prev-session", "next-session", "live-toggle", "toggle_plugin", "get_presets", "save_preset",
-      "delete_preset", "toggle_pin", "apply_preset", "undo_preset", "match_workspace", "poll_session_delta", "get_digest",
-      "export_presets", "import_presets", "get_catalog", "install_catalog_preset", "preset-form", "undo-preset",
-      "data-toggle", "plugin-search", "export-card", "toggle-catalog", "data-relay-apply"]) {
+    for (const key of ["copy-id", "prev-session", "next-session", "live-toggle", "tracking-toggle", "toggle_plugin",
+      "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset", "match_workspace",
+      "poll_session_delta", "get_digest", "export_presets", "import_presets", "get_catalog", "install_catalog_preset",
+      "set_session_tracking", "set_session_ignored", "pin_enabled_plugins", "preset-form", "undo-preset",
+      "data-toggle", "plugin-search", "export-card", "toggle-catalog", "data-relay-apply", "pin-enabled", "fx-toggle"]) {
       assert.ok(sdkBundle.includes(key), `Missing control or RPC ${key}`);
     }
     for (const signature of ["ui/initialize", "ui/notifications/initialized", "ui/notifications/tool-result", "ui/message", "getHostCapabilities", "callServerTool", "relay_rpc"]) {
@@ -160,4 +161,29 @@ test("v1.3 UI renders curated template catalog with author credit and switch-and
   assert.match(html, /前端视觉设计台/);
   assert.match(html, /data-catalog-apply="frontend-studio"/);
   assert.match(html, /data-relay-apply="video-studio"/);
+});
+
+test("v1.5 UI renders opt-in tracking pause, per-session ignore, pin-enabled control and single-accent card", () => {
+  const bundle = getDemoBundle();
+  const state = {
+    ...bundle, analysis: bundle.activeAnalysis, lang: "zh", catalog: demoRpc(bundle, "get_catalog"),
+    pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
+    digest: bundle.digests[7], digestDays: 7,
+  };
+  const dietHtml = dietView(state, copy.zh);
+  assert.match(dietHtml, /id="pin-enabled"/);
+  const dgHtml = digestView(state, copy.zh);
+  assert.match(dgHtml, /data-ignore-session="demo-heavy"/);
+
+  state.presetState = demoRpc(state, "set_session_ignored", { conversationId: "demo-heavy", ignored: true }).presetState;
+  state.digest = demoRpc(state, "get_digest", { days: 7 });
+  const ignoredHtml = digestView(state, copy.zh);
+  assert.match(ignoredHtml, /id="restore-ignored"/);
+  assert.doesNotMatch(ignoredHtml, /data-ignore-session="demo-heavy"/);
+
+  state.presetState = demoRpc(state, "set_session_tracking", { enabled: false }).presetState;
+  const pausedHtml = digestView(state, copy.zh);
+  assert.match(pausedHtml, /id="enable-tracking"/);
+  assert.match(pausedHtml, /id="goto-diet"/);
+  assert.match(pausedHtml, /已暂停对话统计/);
 });

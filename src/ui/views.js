@@ -10,8 +10,20 @@ const bounded = (ratio) => Math.max(0, Math.min(100, 100 * ratio));
 const meter = (ratio, color) => `<div class="meter" aria-hidden="true"><span class="${color}" data-fill="${bounded(ratio)}"></span></div>`;
 
 export function healthBadge(cache, t) {
-  const color = { healthy: "green", warn: "gold", critical: "red" }[cache.health];
+  const color = { healthy: "silver", warn: "gold", critical: "red" }[cache.health];
   return `<span class="badge health ${color}" title="${t.health}"><i></i>${t[cache.health]}<span class="score">${cache.healthScore}/100</span></span>`;
+}
+
+export function pausedTrackingView(t) {
+  return `<section class="card status-card paused-card aurora-edge">
+    <span class="paused-icon">${icon("eyeOff")}</span>
+    <h2>${t.trackPausedTitle}</h2>
+    <p class="paused-copy">${t.trackPausedHelp}</p>
+    <div class="actions">
+      <button type="button" class="button primary" id="enable-tracking">${icon("eye")}<span>${t.enableTracking}</span></button>
+      <button type="button" class="button" id="goto-diet">${icon("diet")}<span>${t.openPresets}</span></button>
+    </div>
+  </section>`;
 }
 
 function sparkline(values) {
@@ -33,19 +45,20 @@ export function xrayView({ cache }, t, lang) {
   const ratio = cache.latestContextTokens / w.maxWindow;
   const waste = new Map(cache.breaks.map((entry) => [entry.stepIndex, entry.wastedTokens]));
   const marks = [w.costTierLine, w.ttftWarnLine, w.compactRiskLine];
-  const meterMarkup = `<div class="context-meter" aria-hidden="true">${meter(ratio, "violet")}
+  const meterMarkup = `<div class="context-meter" aria-hidden="true">${meter(ratio, "gold")}
     ${marks.map((value, index) => `<i class="meter-tick tick-${index}" data-offset="${bounded(value / w.maxWindow)}"></i>`).join("")}</div>`;
+  const wasteTone = cache.coldBreakCount ? "red" : "silver";
   return `<div class="kpis">
-    ${kpi(t.context, "xray", "violet", `${compact(cache.latestContextTokens)} <small>/ ${compact(w.maxWindow)}</small>`, `${t.peak} ${compact(cache.peakContextTokens)} ${t.tokens}`, meterMarkup, cache.timeline.map((p) => p.totalContext))}
-    ${kpi(t.hitRate, "shield", "green", percent(cache.overallCacheHitRate), t.weighted, meter(cache.overallCacheHitRate, "green"), cache.timeline.map((p) => p.cacheHitRate))}
-    ${kpi(t.waste, "alert", "red", `${cache.totalWastedTokens ? "−" : ""}${compact(cache.totalWastedTokens)} <small>${t.uncached}</small>`, `${count(cache.coldBreakCount)} ${t.coldBreaks}`, meter(cache.totalWastedTokens / Math.max(1, cache.totalCacheRead + cache.totalUncachedInput), "red"), cache.timeline.map((p) => waste.get(p.stepIndex) ?? 0))}
+    ${kpi(t.context, "xray", "gold", `${compact(cache.latestContextTokens)} <small>/ ${compact(w.maxWindow)}</small>`, `${t.peak} ${compact(cache.peakContextTokens)} ${t.tokens}`, meterMarkup, cache.timeline.map((p) => p.totalContext))}
+    ${kpi(t.hitRate, "shield", "silver", percent(cache.overallCacheHitRate), t.weighted, meter(cache.overallCacheHitRate, "silver"), cache.timeline.map((p) => p.cacheHitRate))}
+    ${kpi(t.waste, "alert", wasteTone, `${cache.totalWastedTokens ? "−" : ""}${compact(cache.totalWastedTokens)} <small>${t.uncached}</small>`, `${count(cache.coldBreakCount)} ${t.coldBreaks}`, meter(cache.totalWastedTokens / Math.max(1, cache.totalCacheRead + cache.totalUncachedInput), wasteTone), cache.timeline.map((p) => waste.get(p.stepIndex) ?? 0))}
   </div>
   <div class="xray-grid">
     <section class="card chart-card">
       ${heading(t.contextChart, t.chartIntro)}
-      <div class="legend">${legend(t.context, "violet")}${legend(t.hitSeries, "green dashed")}${legend(t.coldBreak, "red dot")}</div>
+      <div class="legend">${legend(t.context, "gold")}${legend(t.hitSeries, "silver dashed")}${legend(t.coldBreak, "red dot")}</div>
       ${cache.timeline.length ? `<div id="chart" class="chart"><div class="chart-canvas"></div><div class="ruler" aria-hidden="true"></div><div class="chart-tooltip" hidden></div></div>
-        <div class="chart-foot"><span>${t.steps}</span><div class="legend thresholds">${marks.map((value, index) => legend(compact(value), ["cost dashed", "gold dashed", "red dashed"][index])).join("")}</div></div>` : empty(t.noPlanner)}
+        <div class="chart-foot"><span>${t.steps}</span><div class="legend thresholds">${marks.map((value, index) => legend(compact(value), ["silver dashed", "gold dashed", "red dashed"][index])).join("")}</div></div>` : empty(t.noPlanner)}
     </section>
     ${section(t.coldBreaks, cache.breaks.length ? `<ol class="break-list">${[...cache.breaks].reverse().map((entry) => {
       const tip = breakTips[entry.cause]?.[lang === "zh" ? 1 : 0];
@@ -57,7 +70,7 @@ export function xrayView({ cache }, t, lang) {
 }
 
 function stack(data, denominator) {
-  const slices = [[data.modelSec, "violet"], [data.toolSec, "green"], [data.bgWaitSec, "gold"]];
+  const slices = [[data.modelSec, "gold"], [data.toolSec, "silver"], [data.bgWaitSec, "muted"]];
   return `<div class="stack" aria-hidden="true">${slices.map(([value, color]) => `<span class="${color}" data-fill="${bounded(value / (denominator || 1))}"></span>`).join("")}</div>`;
 }
 
@@ -70,15 +83,15 @@ export function latencyView({ latency }, t) {
   const { totals, turns, slowestTools, bloatCulprits } = latency;
   const turnScale = turns.reduce((max, turn) => Math.max(max, turn.activeSec + turn.bgWaitSec), 0);
   const total = totals.activeSec + totals.bgWaitSec;
-  const timingLegend = [[t.modelWait, "violet", totals.modelSec], [t.toolExec, "green", totals.toolSec], [t.bgWait, "gold", totals.bgWaitSec]];
+  const timingLegend = [[t.modelWait, "gold", totals.modelSec], [t.toolExec, "silver", totals.toolSec], [t.bgWait, "muted", totals.bgWaitSec]];
   const tool = slowestTools[0], peak = bloatCulprits[0];
   const metrics = [
-    [t.modelWait, "clock", "violet", seconds(totals.modelSec), t.modelCaption],
-    [t.toolExec, "tools", "green", seconds(totals.toolSec), t.toolCaption],
-    [t.bgWait, "wait", "gold", seconds(totals.bgWaitSec), t.bgCaption],
-    [t.avgTurn, "relay", "cost", turns.length ? seconds(totals.activeSec / turns.length) : "—", t.avgCaption],
-    [t.slowest, "latency", "red", tool ? seconds(tool.totalSec) : "—", escape(tool?.name || t.none)],
-    [t.peakGrowth, "growth", "wheat", peak ? "+" + compact(peak.deltaContext) : "—", peak ? t.step + " " + peak.stepIndex : t.none],
+    [t.modelWait, "clock", "gold", seconds(totals.modelSec), t.modelCaption],
+    [t.toolExec, "tools", "silver", seconds(totals.toolSec), t.toolCaption],
+    [t.bgWait, "wait", "muted", seconds(totals.bgWaitSec), t.bgCaption],
+    [t.avgTurn, "relay", "silver", turns.length ? seconds(totals.activeSec / turns.length) : "—", t.avgCaption],
+    [t.slowest, "latency", tool ? "gold" : "muted", tool ? seconds(tool.totalSec) : "—", escape(tool?.name || t.none)],
+    [t.peakGrowth, "growth", peak ? "gold" : "muted", peak ? "+" + compact(peak.deltaContext) : "—", peak ? t.step + " " + peak.stepIndex : t.none],
   ];
   return `<section class="card latency-card">
     <div class="metric-heading">${heading(t.breakdown, t.elapsed)}<div class="metric-value">${seconds(total)}</div></div>
@@ -113,14 +126,14 @@ export function handoffView(state, t, unavailable) {
   const { handoff, handoffOptions: opts, draft, handoffLoading, handoffError, relayBanner } = state;
   const hasDraft = Boolean(draft.trim()) && !handoffLoading;
   const fallback = unavailable ? `<p class="action-hint">${unavailable}</p>` : "";
-  const banner = relayBanner ? `<div class="rec-banner relay-ready" role="status">
+  const banner = relayBanner ? `<div class="rec-banner relay-ready aurora-edge" role="status">
     <div class="rec-copy">${icon("relay")}<span><strong>${escape(relayBanner)}</strong> · ${t.relayDone}</span></div>
     <button type="button" class="button icon-button" id="dismiss-relay" title="${t.dismiss}" aria-label="${t.dismiss}">${icon("close")}</button>
   </div>` : "";
-  return `${banner}${handoff ? `<section class="savings">
+  return `${banner}${handoff ? `<section class="savings aurora-edge">
     <div class="savings-label">${icon("spark")}${t.savings}</div>
     <div class="savings-value">${compact(handoff.beforeTokens)} <span>→</span> <strong>${compact(handoff.afterTokens)}</strong> <small>${t.tokens}</small></div>
-    <div class="badges">${badge(`${t.save} ${fixed(handoff.savedPercent)}%`, "green")}${badge(t.zero)}${badge(`${count(handoff.redactionCount)} ${t.redacted}`)}</div>
+    <div class="badges">${badge(`${t.save} ${fixed(handoff.savedPercent)}%`, "gold")}${badge(t.zero)}${badge(`${count(handoff.redactionCount)} ${t.redacted}`)}</div>
   </section>` : ""}
   <div class="handoff-grid">
     <section class="card options">
@@ -167,7 +180,7 @@ export function dietView(state, t) {
   const audit = state.startupAudit;
   if (!audit) return `<section class="card">${empty(t.startupEmpty)}</section>`;
   const { budget, mcpNameRisks, duplicates, heavyMcps, looseClusters } = audit;
-  const riskColor = { low: "green", medium: "gold", high: "red", evicting: "red" }[budget.evictionRisk];
+  const riskColor = { low: "silver", medium: "gold", high: "red", evicting: "red" }[budget.evictionRisk];
   const mostSchema = heavyMcps.reduce((max, server) => Math.max(max, server.schemaBytes), 1);
   const mostTools = heavyMcps.reduce((max, server) => Math.max(max, server.toolCount), 1);
   const metrics = [[t.skillCount, `${count(budget.activeSkills)} / ${count(budget.totalSkills)}`],
@@ -182,15 +195,15 @@ export function dietView(state, t) {
   <div class="split diet-grid">
     ${riskGroup(t.nameRisks, t.nameIntro, mcpNameRisks, t.noNameRisks, (risk) => riskCard(risk, t))}
     ${riskGroup(t.duplicate, t.duplicateIntro, duplicates, t.noDuplicates, (item) => `<article class="risk-item">
-      <div class="risk-title"><strong>${escape(item.name)}</strong>${badge(item.exactCopy ? t.exact : t.collision, item.exactCopy ? "violet" : "gold")}</div>
+      <div class="risk-title"><strong>${escape(item.name)}</strong>${badge(item.exactCopy ? t.exact : t.collision, item.exactCopy ? "silver" : "gold")}</div>
       <div class="badges">${item.instances.map(({ source, directory, active }) => badge(`<span title="${escape(directory)}">${escape(source)}${active ? "" : ` · ${t.disabled}`}</span>`)).join("")}</div>
       <p>${item.exactCopy ? t.consolidate : t.compare}</p></article>`)}
     ${riskGroup(t.heaviest, t.heavyIntro, heavyMcps, t.noServers, (server) => `<article class="risk-item">
       <div class="risk-title"><strong>${escape(server.serverKey)}</strong>${server.active ? "" : badge(t.disabled)}</div>
-      <div class="risk-bars"><div><span>${t.schema}</span><b>${kb(server.schemaBytes)}</b>${meter(server.schemaBytes / mostSchema, "violet")}</div>
-      <div><span>${t.tool}</span><b>${count(server.toolCount)}</b>${meter(server.toolCount / mostTools, "green")}</div></div></article>`)}
+      <div class="risk-bars"><div><span>${t.schema}</span><b>${kb(server.schemaBytes)}</b>${meter(server.schemaBytes / mostSchema, "gold")}</div>
+      <div><span>${t.tool}</span><b>${count(server.toolCount)}</b>${meter(server.toolCount / mostTools, "silver")}</div></div></article>`)}
     ${riskGroup(t.loose, t.looseIntro, looseClusters, t.noClusters, (cluster) => `<article class="risk-item">
-      <div class="risk-title"><strong>${escape(cluster.family)}</strong>${badge(count(cluster.count), "violet")}</div>
+      <div class="risk-title"><strong>${escape(cluster.family)}</strong>${badge(count(cluster.count), "silver")}</div>
       <div class="badges">${cluster.skills.map((skill) => badge(escape(skill))).join("")}</div>
       <p>${t.pack} <code>${escape(cluster.family)}-pack</code></p></article>`)}
   </div>`;

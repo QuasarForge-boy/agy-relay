@@ -6,12 +6,14 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { getCatalogView, installCatalogPreset } from "../core/catalog.mjs";
 import { getDemoBundle } from "../core/demo-data.mjs";
-import { buildDigest } from "../core/digest.mjs";
+import { buildLocalDigest } from "../core/digest.mjs";
 import { generateHandoff, redactSecretsText } from "../core/handoff.mjs";
 import { evaluateAlert, pollSessionDelta } from "../core/live-watch.mjs";
 import { togglePlugin } from "../core/plugin-control.mjs";
+import { safeConversationId } from "../core/preset-model.mjs";
 import {
-  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, savePreset, togglePinnedPlugin, undoLastPreset,
+  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, pinEnabledPlugins, savePreset,
+  setSessionTracking, toggleIgnoredSession, togglePinnedPlugin, undoLastPreset,
 } from "../core/presets.mjs";
 import { shareableText } from "../core/redaction.mjs";
 import { analyzeSession, listSessions, sessionWorkspaceUris } from "../core/sessions.mjs";
@@ -26,7 +28,7 @@ const languages = ["en", "zh"];
 const rpcMethods = ["list_sessions", "analyze_session", "generate_handoff", "audit_startup", "get_demo_bundle",
   "toggle_plugin", "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset",
   "match_workspace", "poll_session_delta", "get_digest", "export_presets", "import_presets",
-  "get_catalog", "install_catalog_preset"];
+  "get_catalog", "install_catalog_preset", "set_session_tracking", "set_session_ignored", "pin_enabled_plugins"];
 const resource = {
   uri: "ui://agy-relay/app.html",
   name: "AGY Relay",
@@ -87,7 +89,7 @@ function optionsObject(value) {
 }
 
 function conversationId(value) {
-  if (typeof value !== "string" || !value.trim() || /[\\/:\p{Cc}]|[. ]$/u.test(value)) {
+  if (!safeConversationId(value)) {
     throw new RpcError(-32602, "Expected a valid conversationId");
   }
   return value;
@@ -207,6 +209,9 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
         if (params.prevMtimeMs !== undefined && (!Number.isFinite(params.prevMtimeMs) || params.prevMtimeMs < 0)) {
           throw new RpcError(-32602, "prevMtimeMs must be a nonnegative number");
         }
+        if (params.conversationId === undefined && !loadPresetState({ paths }).trackingEnabled) {
+          return { changed: false, trackingPaused: true };
+        }
         const delta = await pollSessionDelta({ ...params, paths });
         if (delta.changed) delta.analysis = publicAnalysis(delta.analysis, delta.alert);
         return delta;
@@ -217,8 +222,19 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
         if (!nonnegativeInteger(days, "days") || days > 90 || !nonnegativeInteger(limit, "limit") || limit > 100) {
           throw new RpcError(-32602, "Expected days from 1 to 90 and limit from 1 to 100");
         }
-        return buildDigest({ paths, days, limit });
+        return buildLocalDigest({ paths, days, limit });
       }
+      case "set_session_tracking":
+        only(params, ["enabled"]);
+        return setSessionTracking({ paths, enabled: boolean(params.enabled, "enabled") });
+      case "set_session_ignored":
+        only(params, ["conversationId", "ignored"]);
+        return presetRequest(() => toggleIgnoredSession({
+          paths, conversationId: conversationId(params.conversationId), ignored: boolean(params.ignored, "ignored"),
+        }));
+      case "pin_enabled_plugins":
+        only(params, []);
+        return pinEnabledPlugins({ paths });
       case "get_catalog":
         only(params, []);
         return getCatalogView({ paths });
@@ -271,19 +287,24 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
   }
 
   async function openRelay(args) {
-    const tab = oneOf(args.tab === undefined ? "xray" : args.tab, tabs, "tab");
     const lang = oneOf(args.lang === undefined ? "en" : args.lang, languages, "lang");
     const requestedId = args.conversationId === undefined ? undefined : conversationId(args.conversationId);
-    const sessions = (await listSessions({ paths })).map(publicSession);
+    const presetState = loadPresetState({ paths });
+    const startupAudit = auditStartup({ paths });
+    const paused = presetState.trackingEnabled === false && requestedId === undefined;
+    const tab = args.tab === undefined ? (paused ? "diet" : "xray") : oneOf(args.tab, tabs, "tab");
+    const sessions = paused ? [] : (await listSessions({ paths })).map(publicSession);
     const activeId = requestedId ?? sessions[0]?.conversationId;
     const activeAnalysis = activeId ? publicAnalysis(await analyzeSession(activeId, { paths })) : null;
-    const startupAudit = auditStartup({ paths });
     const { budget } = startupAudit;
-    const summary = lang === "zh"
-      ? "AGY Relay 已打开。发现 " + sessions.length + " 个会话，自定义预算已使用 " + budget.budgetPct.toFixed(1) + "%。"
-      : "AGY Relay opened. " + sessions.length + " recent sessions, " + budget.budgetPct.toFixed(1) + "% of customization budget used.";
-    const presetState = loadPresetState({ paths });
-    return limitSnapshot(textResult(summary, { tab, lang, sessions, activeAnalysis, startupAudit, presetState }));
+    const summary = paused
+      ? (lang === "zh" ? "AGY Relay 已打开。会话跟踪已暂停。" : "AGY Relay opened. Session tracking is paused.")
+      : lang === "zh"
+        ? "AGY Relay 已打开。发现 " + sessions.length + " 个会话，自定义预算已使用 " + budget.budgetPct.toFixed(1) + "%。"
+        : "AGY Relay opened. " + sessions.length + " recent sessions, " + budget.budgetPct.toFixed(1) + "% of customization budget used.";
+    return limitSnapshot(textResult(summary, {
+      tab, lang, sessions, activeAnalysis, startupAudit, presetState, trackingPaused: paused,
+    }));
   }
 
   async function callTool(params) {

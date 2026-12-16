@@ -41,7 +41,13 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 | **启动与预设** | 按领域自动分类且默认收起简介的紧凑插件卡片、工作区智能场景推荐、预设 JSON 导入/导出、一键热开关与 20K 预算体检 |
 | **周报** | 近 7 天 / 30 天跨会话缓存趋势、破冰原因占比、高上下文会话排行、Markdown 周报与 1200×630 脱敏战报 PNG 导出 |
 
-### v1.4.0 新功能
+### v1.5.0 新功能
+
+- **零冲突高可用 & 第三方插件全兼容**：启动审计同步兼容 `.mcp.json` 与 `mcp_config.json`（按插件自动去重）、`.agent-plugin/plugin.json` / `.claude-plugin/plugin.json` 清单及 `hooks/hooks.json`；插件开关与预设切换内置进程内 FIFO 串行锁，快速连点绝不触发 `agy plugin` 并发抢写冲突；新增 **📌 固定当前已启用** 一键保护与预设悬停变更预览，彻底打消误关常用插件的顾虑。
+- **会话统计按需可控（纯插件管理模式 + 单会话排除）**：顶栏随时点击 **统计** 开关即可暂停所有对话扫描，进入极简纯插件管理模式（**0 读取聊天日志、0 打开 SQLite**，随时一键恢复）；也可对任意单条临时或私密对话点 **不计入统计**，周报即时排除且随时可恢复。
+- **单主色闪亮极光工作台 & 100% 零缝隙分屏**：彻底消除四周留白与多余花哨杂色，采用哑光碳黑 + 高级银灰排版，由闪亮琥珀流金主色调统一领衔，搭配命令栏柔和极光微光边、按键斜向微扫光动效与底部状态栏一键 **✨ 流光动效 / 静谧模式** 切换。
+
+### v1.4.0 核心能力
 
 - **VS Code / DeskMind 精密工业工作台 UI 重构**：彻底告别圆角网页卡片感，全新采用阳极氧化铸铁冷炭灰 IDE 骨架（`36px` 命令顶栏 + `46px` 带微角标的左侧活动栏 + `34px` Editor Tab 栏 + `26px` 会话指标面包屑 + `24px` 底部状态栏 + `2px` 锐角高密度插件单元格），放进 Antigravity 侧边栏浑然一体；同时支持深色铸铁与浅色 IDE 双主题。
 - **同款精密仪表盘战报卡**：1200×630 离线 PNG 分享卡同步升级为铸铁工业遥测风格。
@@ -82,8 +88,11 @@ node ./bin/agy-relay.mjs preset recommend --workspace .
 node ./bin/agy-relay.mjs preset export --out presets.json
 node ./bin/agy-relay.mjs preset import presets.json
 node ./bin/agy-relay.mjs preset apply video-studio
+node ./bin/agy-relay.mjs preset pin-enabled
 node ./bin/agy-relay.mjs preset undo
 node ./bin/agy-relay.mjs preset delete video-studio
+node ./bin/agy-relay.mjs tracking off
+node ./bin/agy-relay.mjs tracking on
 node ./bin/agy-relay.mjs catalog list
 node ./bin/agy-relay.mjs catalog add frontend-studio --lang zh --apply
 node ./bin/agy-relay.mjs digest --days 7 --md --lang zh

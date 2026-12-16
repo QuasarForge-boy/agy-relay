@@ -10,6 +10,14 @@ import { auditStartup } from "./startup-diet.mjs";
 export { SELF_PLUGIN_ID } from "./preset-model.mjs";
 
 const run = promisify(execFile);
+let pluginQueue = Promise.resolve();
+
+export function withPluginLock(task) {
+  const result = pluginQueue.then(() => task());
+  // Keep the queue ready for the next caller while returning failures to this one.
+  pluginQueue = result.then(() => {}, () => {});
+  return result;
+}
 
 export function assertValidPluginDir(directory, { configDir }) {
   if (!safeDirectory(directory) || (process.platform === "win32" && directory.endsWith("."))) {
@@ -62,12 +70,14 @@ export async function runAgyPluginToggle(directory, enabled, { paths, runner = o
 }
 
 export async function togglePlugin(directory, enabled, { paths, runner } = {}) {
-  if (enabled === false && typeof directory === "string") {
-    protectSelf(directory, enabled);
-    if (loadPresetState({ paths }).pinnedPlugins.includes(directory)) {
-      throw Object.assign(new Error("Unpin this plugin before disabling it."), { code: "PINNED" });
+  return withPluginLock(async () => {
+    if (enabled === false && typeof directory === "string") {
+      protectSelf(directory, enabled);
+      if (loadPresetState({ paths }).pinnedPlugins.includes(directory)) {
+        throw Object.assign(new Error("Unpin this plugin before disabling it."), { code: "PINNED" });
+      }
     }
-  }
-  const result = await runAgyPluginToggle(directory, enabled, { paths, runner });
-  return result.ok ? { ...result, startupAudit: auditStartup({ paths }) } : result;
+    const result = await runAgyPluginToggle(directory, enabled, { paths, runner });
+    return result.ok ? { ...result, startupAudit: auditStartup({ paths }) } : result;
+  });
 }

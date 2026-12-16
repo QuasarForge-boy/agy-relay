@@ -4,7 +4,8 @@ import { digestAccumulator } from "./digest-model.mjs";
 import { buildHandoff } from "./handoff-format.mjs";
 import { analyzeLatency } from "./latency.mjs";
 import {
-  emptyState, exportPresetBundle, finishChange, importPresetBundle, planChange, removePreset, safeDirectory, setPin, upsert,
+  emptyState, exportPresetBundle, finishChange, importPresetBundle, pinEnabled, planChange, removePreset,
+  safeDirectory, setPin, setSessionIgnored, setTracking, upsert,
 } from "./preset-model.mjs";
 import { buildStartupReport } from "./startup-report.mjs";
 import { parseTranscriptText } from "./transcript-format.mjs";
@@ -166,12 +167,16 @@ function demoRecommendation(conversationId, state, startupAudit) {
   return rankPresets(workspace, state, startupAudit);
 }
 
-function demoDigest(analyses, { days = 7, limit = 40 } = {}) {
+function demoDigest(analyses, { days = 7, limit = 40 } = {}, state = {}) {
   const digest = digestAccumulator(days, limit, baseTime + 900000);
-  for (const analysis of analyses) digest.add(Date.parse(analysis.session.modifiedAt), analysis);
+  if (state.trackingEnabled === false) return { ...digest.finish(), trackingPaused: true };
+  const ignored = new Set(state.ignoredSessions);
+  for (const analysis of analyses) {
+    if (!ignored.has(analysis.session.conversationId)) digest.add(Date.parse(analysis.session.modifiedAt), analysis);
+  }
   const titles = ["Profile asset loading", "Review component tests", "Update color tokens", "Trace build latency"];
   for (let i = 1; i < days; i++) {
-    if (i % 7 === 5) continue;
+    if (i % 7 === 5 || ignored.has("demo-history-" + i)) continue;
     const ms = baseTime - i * 86400000;
     const size = 18000 + (i * 37000) % 195000;
     const sample = demoAnalysis("demo-history-" + i, titles[i % titles.length], [
@@ -224,8 +229,15 @@ export function demoRpc({ startupAudit, presetState, activeAnalysis, sessionId }
       };
     }
     case "match_workspace": return demoRecommendation(conversationId, state, startupAudit);
-    case "poll_session_delta": return demoDelta({ ...params, conversationId });
-    case "get_digest": return demoDigest(demoSessions().map((s) => s.analysis), params);
+    case "poll_session_delta":
+      if (state.trackingEnabled === false && params.conversationId === undefined) {
+        return { changed: false, trackingPaused: true };
+      }
+      return demoDelta({ ...params, conversationId });
+    case "get_digest": return demoDigest(demoSessions().map((s) => s.analysis), params, state);
+    case "set_session_tracking": return setTracking(state, params.enabled);
+    case "set_session_ignored": return setSessionIgnored(state, params.conversationId, params.ignored);
+    case "pin_enabled_plugins": return pinEnabled(state, startupAudit);
     case "export_presets": return exportPresetBundle(state);
     case "import_presets": return importPresetBundle(state, params.bundle, { mode: params.mode });
     case "get_presets": return state;

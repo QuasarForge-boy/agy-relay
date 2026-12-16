@@ -41,7 +41,13 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 | **Diet & Presets** | Categorized compact plugin cards (descriptions collapsed by default), workspace-aware scene recommendations, JSON preset export/import, one-click switches, and 20K budget diagnostics |
 | **Digest** | 7-day / 30-day session trends, cold-break cause share, top sessions by context, Markdown export, and sanitized 1200×630 PNG report cards |
 
-### New in v1.4.0
+### New in v1.5.0
+
+- **Zero-Conflict Reliability & Third-Party Plugin Compatibility**: Audits modern `.mcp.json` alongside `mcp_config.json` (deduplicated per plugin), `.agent-plugin/plugin.json` & `.claude-plugin/plugin.json` manifests, and `hooks/hooks.json`. All plugin toggles and preset transitions run through an in-process FIFO lock so rapid clicks never race `agy plugin`. Added **Pin enabled** one-click protection and hover change previews so new users never accidentally disable everyday plugins.
+- **Opt-In Session Tracking & Per-Session Exclusion**: Click **Track** in the command bar anytime to pause session stats and switch to pure plugin-only mode (**zero** transcript or SQLite reads until re-enabled). Exclude individual temporary/private conversations from Digest rollups with one click and restore anytime.
+- **Single-Accent Luminous Workbench & Edge-to-Edge Split Panes**: Zero outer gaps across the full VS Code split layout; stripped away noisy multi-color clutter in favor of matte obsidian + silver typography led by a luminous amber accent, subtle aurora-sheen focus borders, smooth hover light-sweep buttons, and a status-bar **Aurora FX / Calm FX** toggle.
+
+### Included in v1.4.0
 
 - **VS Code / DeskMind Industrial Workbench UI**: Complete visual overhaul replacing rounded web cards with a razor-sharp anodized charcoal IDE shell (`36px` command titlebar, `46px` activity bar with live status badges, `34px` editor tab bar, `26px` session telemetry breadcrumb, `24px` bottom status bar, and `2px`-radius high-density plugin rows) that blends natively into Antigravity's side pane. Both Dark Charcoal and crisp Light IDE themes are supported.
 - **Matching Industrial Digest Share Card**: Updated the 1200×630 offline PNG report card to the same cast-iron telemetry dashboard aesthetic.
@@ -82,8 +88,11 @@ node ./bin/agy-relay.mjs preset recommend --workspace .
 node ./bin/agy-relay.mjs preset export --out presets.json
 node ./bin/agy-relay.mjs preset import presets.json
 node ./bin/agy-relay.mjs preset apply video-studio
+node ./bin/agy-relay.mjs preset pin-enabled
 node ./bin/agy-relay.mjs preset undo
 node ./bin/agy-relay.mjs preset delete video-studio
+node ./bin/agy-relay.mjs tracking off
+node ./bin/agy-relay.mjs tracking on
 node ./bin/agy-relay.mjs catalog list
 node ./bin/agy-relay.mjs catalog add frontend-studio --apply
 node ./bin/agy-relay.mjs digest --days 7 --md --lang en

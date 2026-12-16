@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { auditCache } from "./cache-audit.mjs";
 import { analyzeLatency } from "./latency.mjs";
 import { resolvePaths } from "./paths.mjs";
+import { safeConversationId } from "./preset-model.mjs";
 import { redactSecretsText } from "./redaction.mjs";
 import { parseTranscriptFile, parseTranscriptText } from "./transcript.mjs";
 
@@ -19,9 +20,7 @@ function readBrain(agyDir) {
 }
 
 function locateTranscript(brain, id) {
-  if (!brain || typeof id !== "string" || !id || /^[.]{1,2}$|[\\/:\u0000-\u001f]|[. ]$/.test(id)) {
-    return null;
-  }
+  if (!brain || !safeConversationId(id)) return null;
   const file = path.join(brain, id, ...transcriptParts);
   try {
     if (realpathSync(file) !== file) return null;
@@ -177,11 +176,11 @@ async function sessionMetadata(record, agyDir, summary, steps) {
   };
 }
 
-function recentTranscripts(agyDir, limit) {
+function recentTranscripts(agyDir, limit, ignored) {
   const brain = readBrain(agyDir);
   if (!brain || limit === 0) return [];
   return readdirSync(brain, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => entry.isDirectory() && !ignored?.has(entry.name))
     .map((entry) => locateTranscript(brain, entry.name))
     .filter(Boolean)
     .sort((left, right) => right.mtime - left.mtime || left.id.localeCompare(right.id))
@@ -208,10 +207,12 @@ export async function sessionWorkspaceUris(conversationId, { paths } = {}) {
   return workspaceUris(summaries.get(record.id)?.workspace_uris);
 }
 
-export async function listSessions({ paths, limit = 30 } = {}) {
+export async function listSessions({ paths, limit = 30, ignoredSessions } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("limit must be a nonnegative integer");
   const { agyDir } = resolvePaths(paths);
-  const records = recentTranscripts(agyDir, limit);
+  // Exclude ignored IDs before even looking up transcripts, summaries or fallback prompt titles.
+  const ignored = Array.isArray(ignoredSessions) ? new Set(ignoredSessions) : ignoredSessions;
+  const records = recentTranscripts(agyDir, limit, ignored instanceof Set ? ignored : undefined);
   const summaries = await readSummaries(agyDir, records.map(({ id }) => id));
   const recordsWithMetadata = await Promise.all(
     records.map((record) => sessionMetadata(record, agyDir, summaries.get(record.id))),

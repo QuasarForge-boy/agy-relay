@@ -6,7 +6,6 @@ const checked = (on) => on ? "checked" : "";
 const disabled = (on) => on ? "disabled" : "";
 const catOrder = ["core", "dev", "office", "creative", "browser", "other"];
 const catKey = { core: "catCore", dev: "catDev", office: "catOffice", creative: "catCreative", browser: "catBrowser", other: "catOther" };
-const catTone = { core: "gold", dev: "cost", office: "green", creative: "violet", browser: "wheat", other: "neutral" };
 
 export function recBanner(state, t) {
   const rec = state.workspaceRec;
@@ -15,7 +14,7 @@ export function recBanner(state, t) {
   if (!preset) return "";
   const name = escape(sceneName(preset, state.lang));
   const signals = rec.signals?.length ? ` · ${rec.signals.slice(0, 3).map(escape).join(", ")}` : "";
-  return `<div class="rec-banner" role="status">
+  return `<div class="rec-banner aurora-edge" role="status">
     <div class="rec-copy">${icon("spark")}<span>${t.recPrefix} <code>${escape(rec.workspaceLabel || "workspace")}</code>${signals} · ${t.recSuggest} <strong>${escape(preset.icon)} ${name}</strong></span></div>
     <div class="rec-actions">
       <button type="button" class="button primary" data-apply="${escape(preset.id)}">${t.recSwitch}</button>
@@ -73,11 +72,11 @@ function catalogBox(state, t) {
     return `<article class="card tpl-card${tpl.alreadyInstalled ? " installed" : ""}">
       <div class="tpl-head"><span>${escape(tpl.icon)}</span><h4>${title}</h4><code>${escape(tpl.author)}</code></div>
       <p class="tpl-desc">${desc}</p>
-      <div class="tpl-meta">${badge(matchText, tpl.matchedPlugins.length || tpl.matchMode === "minimal" ? "green" : "neutral")}</div>
+      <div class="tpl-meta">${badge(matchText, tpl.matchedPlugins.length || tpl.matchMode === "minimal" ? "gold" : "neutral")}</div>
       ${missing}
       <div class="actions">
         ${tpl.alreadyInstalled
-          ? `${badge(`✓ ${t.catalogAdded}`, "green")}<button type="button" class="button sm" data-catalog-add="${id}">${t.catalogSync}</button><button type="button" class="button sm apply" data-catalog-apply="${id}">${t.apply}</button>`
+          ? `${badge(`✓ ${t.catalogAdded}`, "silver")}<button type="button" class="button sm" data-catalog-add="${id}">${t.catalogSync}</button><button type="button" class="button sm apply" data-catalog-apply="${id}">${t.apply}</button>`
           : `<button type="button" class="button sm" data-catalog-add="${id}">+ ${t.catalogAdd}</button><button type="button" class="button sm apply" data-catalog-apply="${id}">${t.catalogApply}</button>`}
       </div>
     </article>`;
@@ -99,14 +98,13 @@ function pluginCard(p, pins, pending, expanded, showAllDesc, t) {
   const pinned = pins.includes(p.directory);
   const pinTitle = locked ? t.lock : pinned ? t.unpin : p.enabled ? t.pin : t.enablePin;
   const name = escape(p.displayName);
-  const cat = p.category || "other";
   const hasDesc = Boolean(p.description && p.description !== p.directory);
   const open = showAllDesc || expanded.has(p.directory);
   const tip = hasDesc ? `${p.directory} — ${p.description}` : p.directory;
   return `<article class="card plugin${open ? " expanded" : ""}${p.enabled ? " is-on" : ""}">
     <div class="plugin-top">
       <div class="plugin-head" data-expand="${dir}" title="${escape(tip)}">
-        <i class="cat-dot ${catTone[cat] || "neutral"}" aria-hidden="true"></i>
+        <i class="cat-dot${p.enabled ? " on" : ""}" aria-hidden="true"></i>
         <h3>${name}</h3>
       </div>
       <div class="plugin-ctrls">
@@ -133,12 +131,16 @@ export function scenesView(state, t) {
       p.enabled === (pins.includes(p.directory) || preset.plugins.includes(p.directory)));
     const confirming = state.confirmDelete === preset.id;
     const mCount = preset.matchers?.length || 0;
-    return `<article class="card scene${active ? " selected" : ""}">
-      <div class="scene-title"><span>${escape(preset.icon)}</span><h3>${name}</h3>${active ? badge(t.active, "green") : ""}</div>
+    const targetSet = new Set([...preset.plugins, ...pins, SELF_PLUGIN_ID]);
+    const willOn = plugins.filter((p) => !p.enabled && targetSet.has(p.directory)).length;
+    const willOff = plugins.filter((p) => p.enabled && !targetSet.has(p.directory)).length;
+    const previewTip = `+${willOn} / −${willOff} · ${t.applyTip}`;
+    return `<article class="card scene${active ? " selected aurora-edge" : ""}">
+      <div class="scene-title"><span>${escape(preset.icon)}</span><h3>${name}</h3>${active ? badge(t.active, "gold") : ""}</div>
       <p>${preset.plugins.length} ${preset.plugins.length === 1 && lang === "en" ? "plugin" : t.plugins}${mCount ? ` · ${mCount} ${mCount === 1 ? t.matcherCount : t.matchersCount}` : ""}</p>
       <div class="actions">${confirming ?
         `<button type="button" class="button danger" data-delete="${id}">${t.confirm}</button><button type="button" class="button" id="cancel-delete">${t.cancel}</button>` :
-        `<button type="button" class="button apply" data-apply="${id}">${t.apply}</button>
+        `<button type="button" class="button apply" data-apply="${id}" title="${escape(previewTip)}">${t.apply}</button>
         ${state.analysis ? `<button type="button" class="button icon-button relay-go" data-relay-apply="${id}" title="${t.relaySwitchTip}" aria-label="${t.relaySwitch} · ${name}">${icon("relay")}</button>` : ""}
         <button type="button" class="button icon-button" data-edit="${id}" title="${t.edit}" aria-label="${t.edit} · ${name}">${icon("edit")}</button>
         <button type="button" class="button icon-button" data-remove="${id}" title="${t.remove}" aria-label="${t.remove} · ${name}">${icon("trash")}</button>`}</div>
@@ -190,11 +192,11 @@ export function scenesView(state, t) {
     </div>
     <div class="chip-bar" role="group">
       ${chip("all", t.filterAll, plugins.length)}
-      ${chip("enabled", t.filterOn, enabledCount, "green")}
+      ${chip("enabled", t.filterOn, enabledCount)}
       ${chip("disabled", t.filterOff, offCount)}
-      ${mcpCount ? chip("mcp", t.filterMcp, mcpCount, "violet") : ""}
+      ${mcpCount ? chip("mcp", t.filterMcp, mcpCount) : ""}
       ${presentCats.length > 1 ? '<span class="chip-sep" aria-hidden="true"></span>' : ""}
-      ${presentCats.length > 1 ? presentCats.map((c) => chip(`cat:${c}`, t[catKey[c]], catCounts.get(c), catTone[c])).join("") : ""}
+      ${presentCats.length > 1 ? presentCats.map((c) => chip(`cat:${c}`, t[catKey[c]], catCounts.get(c))).join("") : ""}
     </div>
   </div>`;
 
@@ -208,7 +210,7 @@ export function scenesView(state, t) {
       if (!items.length) return "";
       const onInGroup = items.filter((p) => p.enabled).length;
       return `<div class="plugin-group">
-        <div class="group-head"><i class="cat-dot ${catTone[cat]}"></i><h3>${t[catKey[cat]]}</h3><span>${onInGroup}/${items.length}</span></div>
+        <div class="group-head"><i class="cat-dot${onInGroup ? " on" : ""}"></i><h3>${t[catKey[cat]]}</h3><span>${onInGroup}/${items.length}</span></div>
         <div class="plugin-grid">${items.map((p) => pluginCard(p, pins, pending, expanded, showAllDesc, t)).join("")}</div>
       </div>`;
     }).join("");
@@ -241,7 +243,13 @@ export function scenesView(state, t) {
     ${state.importOpen ? importBox(state, t) : ""}
     ${cards ? `<div class="scene-grid">${cards}</div>` : draftPreset || state.importOpen || catalogOpen ? "" : `<p class="empty">${t.emptyScenes}</p>`}
     ${strip}
-    <div class="block-title"><h2>${t.installed}</h2>${badge(`${enabledCount} / ${plugins.length} ${t.enabled}`, "green")}</div>
+    <div class="block-title">
+      <h2>${t.installed}</h2>
+      <div class="title-actions">
+        <button type="button" id="pin-enabled" class="button sm" title="${t.pinHelp}">${icon("pin")}<span>${t.pinEnabled}</span></button>
+        ${badge(`${enabledCount} / ${plugins.length} ${t.enabled}`, "silver")}
+      </div>
+    </div>
     <p class="hint">${t.pinHelp}</p>
     ${toolbar}
     ${pluginList}

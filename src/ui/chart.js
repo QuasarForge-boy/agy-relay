@@ -49,12 +49,14 @@ export function mountChart(container, cache, t) {
     }).join("");
 
     canvas.innerHTML = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="${t.contextChart}">
-      <defs><linearGradient id="context-fill" x2="0" y2="1"><stop class="area-start" offset="0%"/><stop class="area-end" offset="100%"/></linearGradient>
-        <linearGradient id="curve"><stop stop-color="var(--c-lilac)" offset="0%"/><stop offset="100%" stop-color="var(--accent)"/></linearGradient></defs>
+      <defs>
+        <linearGradient id="context-fill" x2="0" y2="1"><stop class="area-start" offset="0%"/><stop class="area-end" offset="100%"/></linearGradient>
+        <linearGradient id="curve" x1="0" y1="0" x2="1" y2="0"><stop stop-color="var(--amber)" offset="0%"/><stop stop-color="var(--glow)" offset="62%"/><stop stop-color="var(--prism)" offset="100%"/></linearGradient>
+      </defs>
       ${ticks}
       <text class="step-tick" x="${left - 6}" y="${top + 3}" text-anchor="end">${compact(ceiling)}</text>
       <text class="step-tick" x="${left - 6}" y="${bottom + 3}" text-anchor="end">0</text>
-      ${threshold(watermarks.costTierLine, t.threshold200, "cost")}
+      ${threshold(watermarks.costTierLine, t.threshold200, "silver")}
       ${threshold(watermarks.ttftWarnLine, t.threshold260, "gold")}
       ${threshold(watermarks.compactRiskLine, t.threshold400, "red")}
       <polygon class="context-area" points="${x(0)},${bottom} ${context} ${x(last)},${bottom}"/>

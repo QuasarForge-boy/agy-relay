@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { buildPresetFromTemplate, resolveCatalog, validateCatalog } from "./catalog-model.mjs";
-import { applyPreset, loadPresetState, savePreset } from "./presets.mjs";
+import { loadPresetState, saveAndApplyPreset, savePreset } from "./presets.mjs";
 import { auditStartup } from "./startup-diet.mjs";
 
 export function loadCatalog({ catalogPath = new URL("../../presets/catalog.json", import.meta.url) } = {}) {
@@ -16,10 +16,10 @@ export async function installCatalogPreset({ templateId, id, name, lang = "en", 
   const startupAudit = auditStartup({ paths });
   const view = resolveCatalog(catalog, startupAudit, loadPresetState({ paths }));
   const template = view.templates.find((item) => item.id === templateId);
-  const saved = savePreset({ paths, ...buildPresetFromTemplate(template, { id, name, lang }) });
+  const preset = buildPresetFromTemplate(template, { id, name, lang });
   const result = apply === true
-    ? await applyPreset({ paths, id: saved.preset.id, runner })
-    : { ok: true, ...saved, startupAudit };
+    ? await saveAndApplyPreset({ paths, ...preset, runner })
+    : { ok: true, ...savePreset({ paths, ...preset }), startupAudit };
   return {
     ...result, templateId, matchedPlugins: template.matchedPlugins, missingPlugins: template.missingPlugins,
     catalog: getCatalogView({ paths, catalogPath }),

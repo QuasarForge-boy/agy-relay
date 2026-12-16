@@ -187,6 +187,14 @@ function mcpServers(file, source, plugin = null) {
   }));
 }
 
+function pluginManifest(folder) {
+  for (const subdir of ["", ".agent-plugin", ".claude-plugin"]) {
+    const manifest = readJson(path.join(folder, subdir, "plugin.json"));
+    if (manifest && typeof manifest === "object" && !Array.isArray(manifest)) return manifest;
+  }
+  return {};
+}
+
 function scanPlugins(configDir, skills, servers) {
   const overrides = pluginOverrides(path.join(configDir, "config.json"));
   const root = path.join(configDir, "plugins");
@@ -194,7 +202,7 @@ function scanPlugins(configDir, skills, servers) {
   for (const entry of directoryEntries(root)) {
     if (!entry.isDirectory() || !safeDirectory(entry.name)) continue;
     const folder = path.join(root, entry.name);
-    const manifest = readJson(path.join(folder, "plugin.json"));
+    const manifest = pluginManifest(folder);
     const plugin = {
       directory: entry.name,
       name: typeof manifest?.name === "string" && manifest.name ? manifest.name : entry.name,
@@ -203,13 +211,20 @@ function scanPlugins(configDir, skills, servers) {
       enabled: overrides.get(entry.name) ?? !manifest?.disabled,
       subagentCount: markdownCount(path.join(folder, "agents")),
       ruleCount: markdownCount(path.join(folder, "rules")),
-      hookCount: hookCount(path.join(folder, "hooks.json")),
+      hookCount: hookCount(path.join(folder, "hooks.json")) + hookCount(path.join(folder, "hooks", "hooks.json")),
     };
     const source = "plugin:" + entry.name;
     const pluginSkills = scanSkills(path.join(folder, "skills"), { source, active: plugin.enabled });
     plugin.skillCount = pluginSkills.length;
     skills.push(...pluginSkills);
-    servers.push(...mcpServers(path.join(folder, "mcp_config.json"), source, plugin));
+    const seen = new Set();
+    for (const file of ["mcp_config.json", ".mcp.json"]) {
+      for (const server of mcpServers(path.join(folder, file), source, plugin)) {
+        if (seen.has(server.serverKey)) continue;
+        seen.add(server.serverKey);
+        servers.push(server);
+      }
+    }
     plugins.push(plugin);
   }
   return plugins;

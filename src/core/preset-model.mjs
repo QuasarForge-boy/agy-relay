@@ -1,6 +1,11 @@
 import { shareableText } from "./redaction.mjs";
 
 export const SELF_PLUGIN_ID = "agy-relay";
+export const MAX_IGNORED_SESSIONS = 200;
+
+export function safeConversationId(id) {
+  return typeof id === "string" && id.length <= 128 && id.trim().length > 0 && !/[\\/:\p{Cc}]|[. ]$/u.test(id);
+}
 
 export function safeDirectory(name) {
   return typeof name === "string" && /^[A-Za-z0-9._-]+$/.test(name) && !name.startsWith("-") && name !== "." && name !== "..";
@@ -13,7 +18,42 @@ export function protectSelf(directory, enabled, verb = "disable") {
 }
 
 export function emptyState() {
-  return { schemaVersion: 1, activePresetId: null, pinnedPlugins: [SELF_PLUGIN_ID], presets: [], lastSnapshot: null };
+  return {
+    schemaVersion: 1, activePresetId: null, pinnedPlugins: [SELF_PLUGIN_ID], presets: [], lastSnapshot: null,
+    trackingEnabled: true, ignoredSessions: [],
+  };
+}
+
+export function setTracking(state, enabled) {
+  if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean.");
+  state.trackingEnabled = enabled;
+  return { trackingEnabled: enabled, presetState: state };
+}
+
+export function setSessionIgnored(state, id, ignored) {
+  if (!safeConversationId(id)) throw new TypeError("Invalid conversationId.");
+  if (typeof ignored !== "boolean") throw new TypeError("ignored must be a boolean.");
+  const sessions = new Set(state.ignoredSessions);
+  if (ignored) {
+    if (!sessions.has(id) && sessions.size >= MAX_IGNORED_SESSIONS) {
+      throw new TypeError("At most " + MAX_IGNORED_SESSIONS + " sessions may be ignored.");
+    }
+    sessions.add(id);
+  } else sessions.delete(id);
+  state.ignoredSessions = [...sessions];
+  return { conversationId: id, ignored, ignoredSessions: state.ignoredSessions, presetState: state };
+}
+
+export function pinEnabled(state, startupAudit) {
+  const pins = new Set([SELF_PLUGIN_ID, ...state.pinnedPlugins]);
+  const added = [];
+  for (const { directory, enabled } of startupAudit.plugins) {
+    if (enabled !== true || !safeDirectory(directory) || pins.has(directory)) continue;
+    pins.add(directory);
+    added.push(directory);
+  }
+  state.pinnedPlugins = [...pins];
+  return { pinnedPlugins: state.pinnedPlugins, added, presetState: state };
 }
 
 export function findPreset(state, id) {

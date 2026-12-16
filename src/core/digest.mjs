@@ -1,14 +1,21 @@
 import { digestAccumulator } from "./digest-model.mjs";
+import { loadPresetState } from "./preset-store.mjs";
 import { shareableText } from "./redaction.mjs";
 import { analyzeSession, listSessions } from "./sessions.mjs";
 
-export async function buildDigest({ days = 7, limit = 40, paths, nowMs = Date.now() } = {}) {
+export async function buildDigest({ days = 7, limit = 40, paths, nowMs = Date.now(), ignoredSessions } = {}) {
   const digest = digestAccumulator(days, limit, nowMs);
-  for (const session of await listSessions({ limit, paths })) {
+  for (const session of await listSessions({ limit, paths, ignoredSessions })) {
     const ms = Date.parse(session.modifiedAt);
     if (digest.includes(ms)) digest.add(ms, await analyzeSession(session.conversationId, { paths }));
   }
   return digest.finish();
+}
+
+export async function buildLocalDigest({ paths, days = 7, limit = 40 } = {}) {
+  const { trackingEnabled, ignoredSessions } = loadPresetState({ paths });
+  if (!trackingEnabled) return { ...digestAccumulator(days, limit, Date.now()).finish(), trackingPaused: true };
+  return buildDigest({ paths, days, limit, ignoredSessions });
 }
 
 const causes = {

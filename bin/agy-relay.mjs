@@ -4,11 +4,14 @@ import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSy
 import os from "node:os";
 import path from "node:path";
 import { getCatalogView, installCatalogPreset } from "../src/core/catalog.mjs";
-import { buildDigest, formatDigestMarkdown } from "../src/core/digest.mjs";
+import { buildLocalDigest, formatDigestMarkdown } from "../src/core/digest.mjs";
 import { generateHandoff, redactSecretsText } from "../src/core/handoff.mjs";
 import { resolvePaths } from "../src/core/paths.mjs";
 import { togglePlugin } from "../src/core/plugin-control.mjs";
-import { applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, savePreset, undoLastPreset } from "../src/core/presets.mjs";
+import {
+  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, pinEnabledPlugins, savePreset,
+  setSessionTracking, undoLastPreset,
+} from "../src/core/presets.mjs";
 import { analyzeSession, listSessions } from "../src/core/sessions.mjs";
 import { auditStartup } from "../src/core/startup-diet.mjs";
 import { recommendPreset } from "../src/core/workspace-match.mjs";
@@ -23,8 +26,10 @@ const usage = [
   "  handoff [conversationId] [--max-chars N] [--lang en|zh] [--no-git] [--out PATH] [--json]",
   "  diet [--json]",
   "  digest [--days N] [--lang en|zh] [--md] [--json]",
+  "  tracking on|off|status [--json]",
   "  plugin enable|disable <directory> [--json]",
   "  preset list|undo [--json]",
+  "  preset pin-enabled [--json]",
   "  preset save <name> --plugins a,b [--icon 🎬] [--id slug] [--matchers a,b] [--json]",
   "  preset apply|delete <id-or-name> [--json]",
   "  preset export [--out PATH]",
@@ -42,7 +47,8 @@ const usage = [
 const sessionCommands = new Set(["inspect", "cache", "latency", "handoff"]);
 const managementActions = {
   plugin: ["enable", "disable"],
-  preset: ["list", "save", "apply", "delete", "undo", "export", "import", "recommend"],
+  preset: ["list", "save", "apply", "delete", "undo", "export", "import", "recommend", "pin-enabled"],
+  tracking: ["on", "off", "status"],
   catalog: ["list", "add"],
 };
 const extraOptions = {
@@ -70,7 +76,7 @@ function parseArgs([command, ...args]) {
     const actions = managementActions[command];
     if (!actions.includes(options.action)) throw new UsageError("Expected " + command + " " + actions.join("|"));
   }
-  const needsTarget = manage && !["list", "undo", "export", "recommend"].includes(options.action);
+  const needsTarget = ["enable", "disable", "save", "apply", "delete", "import", "add"].includes(options.action);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--json") {
@@ -121,6 +127,10 @@ function parseArgs([command, ...args]) {
 }
 
 async function managePlugins({ command, action, target, id, name, lang, apply, icon, plugins, matchers, workspace }) {
+  if (command === "tracking") {
+    const { trackingEnabled } = action === "status" ? loadPresetState() : setSessionTracking({ enabled: action === "on" });
+    return { trackingEnabled };
+  }
   if (command === "catalog") {
     return action === "list" ? getCatalogView() : installCatalogPreset({ templateId: target, id, name, lang, apply });
   }
@@ -130,6 +140,8 @@ async function managePlugins({ command, action, target, id, name, lang, apply, i
       return togglePlugin(target, action === "enable");
     case "list":
       return loadPresetState();
+    case "pin-enabled":
+      return pinEnabledPlugins();
     case "save":
       return savePreset({ id, name: target, icon, plugins: plugins.split(",").map((item) => item.trim()),
         matchers: matchers?.split(",") });
@@ -163,6 +175,8 @@ function formatChange(result) {
   }
   if (result.ok === false) return result.message + " " + result.fallbackCommand;
   if (result.presets) return table(["ID", "Name", "Plugins"], result.presets.map((p) => [p.id, p.name, p.plugins.join(", ")]));
+  if (result.trackingEnabled !== undefined) return "Session tracking is " + (result.trackingEnabled ? "on." : "off.");
+  if (result.added) return result.added.length ? "Pinned " + result.added.join(", ") : "No new plugins to pin.";
   if (result.directory) return (result.enabled ? "Enabled " : "Disabled ") + result.directory;
   if (result.deleted) return "Deleted " + result.id;
   const details = result.templateId ? "\nMatched plugins: " + (result.matchedPlugins.join(", ") || "none") +
@@ -305,10 +319,11 @@ async function main() {
     else process.stdout.write(content);
     return;
   } else if (command === "digest") {
-    result = await buildDigest({ days: options.days });
+    result = await buildLocalDigest({ days: options.days });
     if (!json) {
       const markdown = formatDigestMarkdown(result, { lang: options.lang });
       formatted = options.md ? markdown : markdown.replace(/^#+ /gm, "");
+      if (result.trackingPaused) formatted += options.lang === "zh" ? "\n会话跟踪已暂停。\n" : "\nSession tracking is paused.\n";
     }
   } else if (Object.hasOwn(managementActions, command)) {
     result = await managePlugins(options);

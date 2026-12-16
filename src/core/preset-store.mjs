@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { resolvePaths } from "./paths.mjs";
-import { emptyState, normalizeMatchers, safeDirectory, SELF_PLUGIN_ID } from "./preset-model.mjs";
+import {
+  emptyState, MAX_IGNORED_SESSIONS, normalizeMatchers, safeConversationId, safeDirectory, SELF_PLUGIN_ID,
+} from "./preset-model.mjs";
 
 const directoryList = (value) => Array.isArray(value) && value.every(safeDirectory);
 
@@ -27,8 +29,11 @@ export function loadPresetState({ paths } = {}) {
     }
   }
   const pins = Array.isArray(state.pinnedPlugins) ? state.pinnedPlugins.filter(safeDirectory) : [];
+  const ignored = Array.isArray(state.ignoredSessions) ? state.ignoredSessions.filter(safeConversationId) : [];
   return {
     schemaVersion: 1, presets, pinnedPlugins: [...new Set([SELF_PLUGIN_ID, ...pins])],
+    trackingEnabled: state.trackingEnabled !== false,
+    ignoredSessions: [...new Set(ignored)].slice(0, MAX_IGNORED_SESSIONS),
     activePresetId: presets.some((p) => p.id === state.activePresetId) ? state.activePresetId : null,
     lastSnapshot: directoryList(state.lastSnapshot?.enabledPlugins) ? state.lastSnapshot : null,
   };

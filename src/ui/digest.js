@@ -1,4 +1,5 @@
 import { badge, button, compact, count, escape, fixed, icon, percent, seconds } from "./elements.js";
+import { pausedTrackingView } from "./views.js";
 
 const causeLabels = {
   COMPACTION_RESET: ["Compaction reset", "上下文压缩"],
@@ -46,21 +47,27 @@ function trendSvg(buckets) {
 }
 
 export function digestView(state, t) {
-  const { digest: d, digestDays, digestLoading, lang } = state;
+  const { digest: d, digestDays, digestLoading, lang, presetState } = state;
+  if (presetState?.trackingEnabled === false) return pausedTrackingView(t);
+  const ignored = presetState?.ignoredSessions ?? [];
   const head = `<div class="digest-head"><div class="seg" role="group">
     <button type="button" data-days="7" aria-pressed="${digestDays === 7}">${t.days7}</button>
     <button type="button" data-days="30" aria-pressed="${digestDays === 30}">${t.days30}</button></div>
-    <div class="actions">${button("export-card", t.exportPng, "download", d ? "" : "disabled", "primary")}${button("copy-digest", t.copyDigest, "copy", d ? "" : "disabled")}</div></div>`;
-  if (digestLoading && !d) return `${head}<section class="card status-card" role="status"><span class="loading-dot"></span><p>${t.loading}</p></section>`;
-  if (!d || !d.sessionCount) return `${head}<section class="card status-card">${icon("digest")}<h2>${t.digestEmpty}</h2></section>`;
+    <div class="actions">${button("export-card", t.exportPng, "download", d?.sessionCount ? "" : "disabled", "primary")}${button("copy-digest", t.copyDigest, "copy", d?.sessionCount ? "" : "disabled")}</div></div>`;
+  const ignoredStrip = ignored.length ? `<div class="ignored-strip" role="status">
+    <span>${icon("eyeOff")} ${count(ignored.length)} ${t.ignoredSummary}</span>
+    <button type="button" class="button sm" id="restore-ignored">${t.restoreAllIgnored}</button></div>` : "";
+  if (digestLoading && !d) return `${head}${ignoredStrip}<section class="card status-card" role="status"><span class="loading-dot"></span><p>${t.loading}</p></section>`;
+  if (!d || !d.sessionCount) return `${head}${ignoredStrip}<section class="card status-card">${icon("digest")}<h2>${t.digestEmpty}</h2></section>`;
   const tot = d.totalActiveSec + d.totalBgWaitSec || 1;
-  const stack = `<div class="stack" aria-hidden="true"><span class="violet" data-fill="${pct(d.totalModelSec / tot)}"></span><span class="green" data-fill="${pct(d.totalToolSec / tot)}"></span><span class="gold" data-fill="${pct(d.totalBgWaitSec / tot)}"></span></div>`;
+  const stack = `<div class="stack" aria-hidden="true"><span class="gold" data-fill="${pct(d.totalModelSec / tot)}"></span><span class="silver" data-fill="${pct(d.totalToolSec / tot)}"></span><span class="muted" data-fill="${pct(d.totalBgWaitSec / tot)}"></span></div>`;
   const causes = d.causeBreakdown.length ? `<div class="cause-bars">${d.causeBreakdown.map((c) => `<div><div class="cause-meta"><strong>${escape(causeName(c.cause, lang))}</strong><span>×${c.count} · −${compact(c.wastedTokens)} (${percent(c.share)})</span></div><div class="meter"><span class="red" data-fill="${pct(c.share)}"></span></div></div>`).join("")}</div>` : `<p class="empty">${t.noBreaks}</p>`;
-  const tops = d.topSessions.length ? `<div class="top-list">${d.topSessions.map((s) => `<button type="button" class="top-row" data-open-session="${escape(s.conversationId)}"><span class="top-title">${escape(s.title || s.conversationId)}</span><span class="top-stats">${badge(`${compact(s.peakContextTokens)} ${t.tokens}`, "violet")}${badge(percent(s.overallCacheHitRate), "green")}${s.coldBreakCount ? badge(`−${compact(s.wastedTokens)}`, "red") : ""}<small>${t.digestInspect} →</small></span></button>`).join("")}</div>` : `<p class="empty">${t.noSessions}</p>`;
-  return `${head}<div class="kpis">
-    <article class="card kpi green"><div class="kpi-label">${icon("shield")}<h2>${t.hitRate}</h2></div><div class="kpi-value">${percent(d.weightedCacheHitRate)}</div><div class="meter"><span class="green" data-fill="${pct(d.weightedCacheHitRate)}"></span></div><p>${count(d.sessionCount)} ${t.digestSessions} · ${count(d.totalSteps)} ${t.digestSteps}</p></article>
-    <article class="card kpi red"><div class="kpi-label">${icon("alert")}<h2>${t.waste}</h2></div><div class="kpi-value">${d.totalWastedTokens ? "−" : ""}${compact(d.totalWastedTokens)} <small>${t.tokens}</small></div><div class="meter"><span class="red" data-fill="${pct(d.totalColdBreaks / Math.max(1, d.totalSteps))}"></span></div><p>${count(d.totalColdBreaks)} ${t.coldBreaks} · ${t.peak} ${compact(d.peakContextTokens)}</p></article>
-    <article class="card kpi violet"><div class="kpi-label">${icon("clock")}<h2>${t.activeTime}</h2></div><div class="kpi-value">${seconds(d.totalActiveSec)}</div>${stack}<p>${t.modelWait} ${seconds(d.totalModelSec)} · ${t.toolExec} ${seconds(d.totalToolSec)}</p></article>
+  const tops = d.topSessions.length ? `<div class="top-list">${d.topSessions.map((s) => `<div class="top-row-wrap"><button type="button" class="top-row" data-open-session="${escape(s.conversationId)}"><span class="top-title">${escape(s.title || s.conversationId)}</span><span class="top-stats">${badge(`${compact(s.peakContextTokens)} ${t.tokens}`, "silver")}${badge(percent(s.overallCacheHitRate), "gold")}${s.coldBreakCount ? badge(`−${compact(s.wastedTokens)}`, "red") : ""}<small>${t.digestInspect} →</small></span></button><button type="button" class="row-ignore" data-ignore-session="${escape(s.conversationId)}" title="${t.ignoreSession}" aria-label="${t.ignoreSession}">${icon("eyeOff")}</button></div>`).join("")}</div>` : `<p class="empty">${t.noSessions}</p>`;
+  const wasteTone = d.totalColdBreaks ? "red" : "silver";
+  return `${head}${ignoredStrip}<div class="kpis">
+    <article class="card kpi gold"><div class="kpi-label">${icon("shield")}<h2>${t.hitRate}</h2></div><div class="kpi-value">${percent(d.weightedCacheHitRate)}</div><div class="meter"><span class="gold" data-fill="${pct(d.weightedCacheHitRate)}"></span></div><p>${count(d.sessionCount)} ${t.digestSessions} · ${count(d.totalSteps)} ${t.digestSteps}</p></article>
+    <article class="card kpi ${wasteTone}"><div class="kpi-label">${icon("alert")}<h2>${t.waste}</h2></div><div class="kpi-value">${d.totalWastedTokens ? "−" : ""}${compact(d.totalWastedTokens)} <small>${t.tokens}</small></div><div class="meter"><span class="${wasteTone}" data-fill="${pct(d.totalColdBreaks / Math.max(1, d.totalSteps))}"></span></div><p>${count(d.totalColdBreaks)} ${t.coldBreaks} · ${t.peak} ${compact(d.peakContextTokens)}</p></article>
+    <article class="card kpi silver"><div class="kpi-label">${icon("clock")}<h2>${t.activeTime}</h2></div><div class="kpi-value">${seconds(d.totalActiveSec)}</div>${stack}<p>${t.modelWait} ${seconds(d.totalModelSec)} · ${t.toolExec} ${seconds(d.totalToolSec)}</p></article>
   </div>
   <div class="xray-grid">
     <section class="card"><div class="card-heading"><h2>${t.digestTrend}</h2><p>${t.digestTrendIntro}</p></div>${trendSvg(d.dailyBuckets)}</section>
@@ -72,8 +79,8 @@ export function digestView(state, t) {
 export function buildShareCardSvg(d, { lang = "en", theme = "dark", startupAudit = null } = {}) {
   const zh = lang === "zh";
   const c = theme === "light"
-    ? { bg: "#ffffff", bar: "#f3f5f8", card: "#f8f9fb", line: "#d4dbe4", fg: "#1b1f24", sub: "#4b5563", acc: "#b86b0d", lil: "#6639ba", sag: "#1a7f37", ros: "#cf222e", well: "#e8ecf1" }
-    : { bg: "#101215", bar: "#141619", card: "#171a1e", line: "#262a31", fg: "#e6e8eb", sub: "#a4acb8", acc: "#e69530", lil: "#a78bfa", sag: "#3fb950", ros: "#f85149", well: "#1d2127" };
+    ? { bg: "#ffffff", bar: "#f3f5f8", card: "#f8f9fb", line: "#d4dbe4", fg: "#16191e", sub: "#525c6a", acc: "#b86b0d", glow: "#e69530", prism: "#0969da", sil: "#374151", ros: "#cf222e", well: "#e8ecf1" }
+    : { bg: "#0d0f12", bar: "#111317", card: "#14171c", line: "#22262e", fg: "#f1f3f6", sub: "#8c95a4", acc: "#f0a43b", glow: "#ffe0a3", prism: "#7dd3fc", sil: "#d6dce5", ros: "#ea5455", well: "#1a1e25" };
   const R = (x, y, w, h, r, f, s = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"${s ? ` stroke="${s}"` : ""}/>`;
   const T = (x, y, txt, f, sz, w = 600, a = "") => `<text x="${x}" y="${y}" fill="${f}" font-size="${sz}" font-weight="${w}"${a ? ` text-anchor="${a}"` : ""}>${txt}</text>`;
   const buckets = d.dailyBuckets;
@@ -81,7 +88,7 @@ export function buildShareCardSvg(d, { lang = "en", theme = "dark", startupAudit
   const step = 620 / Math.max(1, buckets.length), bw = Math.max(6, Math.min(28, step * 0.6));
   const bars = buckets.map((b, i) => {
     const bh = b.sessions ? Math.max(6, Math.round((b.peakContextTokens / maxP) * 140)) : 4;
-    return R(Math.round(78 + i * step + (step - bw) / 2), 472 - bh, bw.toFixed(1), bh, 2, !b.sessions ? c.well : b.coldBreaks ? c.ros : c.lil);
+    return R(Math.round(78 + i * step + (step - bw) / 2), 472 - bh, bw.toFixed(1), bh, 2, !b.sessions ? c.well : b.coldBreaks ? c.ros : c.acc);
   }).join("");
   const causes = d.causeBreakdown.slice(0, 3).map((item, idx) => {
     const y = 362 + idx * 48;
@@ -91,12 +98,12 @@ export function buildShareCardSvg(d, { lang = "en", theme = "dark", startupAudit
   }).join("");
   const bp = startupAudit?.budget?.budgetPct;
   const kpis = [
-    [zh ? "加权缓存命中率" : "KV-CACHE HIT", percent(d.weightedCacheHitRate), c.sag],
-    [zh ? "缓存中断浪费" : "BREAK WASTE", `${d.totalWastedTokens ? "−" : ""}${compact(d.totalWastedTokens)}`, c.ros],
-    [zh ? "活跃工程耗时" : "ACTIVE TIME", seconds(d.totalActiveSec), c.lil],
-    [zh ? "启动定制预算" : "STARTUP BUDGET", Number.isFinite(bp) ? `${fixed(bp)}%` : "—", c.acc],
-  ].map(([l, v, t], i) => R(56 + i * 276, 142, 260, 122, 3, c.card, c.line) + R(56 + i * 276, 142, 260, 3, 0, t) + T(78 + i * 276, 178, l, c.sub, 12.5) + T(78 + i * 276, 232, escape(v), t, 38, 700)).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">${R(0, 0, 1200, 630, 0, c.bg)}${R(0, 0, 1200, 3, 0, c.acc)}${R(0, 560, 1200, 70, 0, c.bar)}<g font-family="'Segoe UI','JetBrains Mono',Consolas,'Microsoft YaHei',sans-serif">${T(56, 70, `AGY RELAY // ${d.days}D TELEMETRY DIGEST`, c.acc, 14, 700)}${T(56, 112, zh ? "Antigravity 会话性能与缓存战报" : "Antigravity Cache &amp; Latency Digest", c.fg, 32, 700)}${T(1144, 70, escape(`${buckets[0]?.date ?? ""} – ${buckets.at(-1)?.date ?? ""} UTC`), c.sub, 14, 500, "end")}${T(1144, 104, `${count(d.sessionCount)} ${zh ? "会话" : "sessions"} · ${count(d.totalSteps)} ${zh ? "步" : "steps"} · ${zh ? "峰值" : "Peak"} ${compact(d.peakContextTokens)}`, c.sub, 14, 500, "end")}${kpis}${R(56, 286, 664, 240, 3, c.card, c.line)}${T(78, 320, zh ? "每日上下文峰值分布" : "DAILY PEAK CONTEXT", c.fg, 16, 700)}${bars}${T(78, 504, escape(buckets[0]?.date ?? ""), c.sub, 12.5, 500)}${T(698, 504, escape(buckets.at(-1)?.date ?? ""), c.sub, 12.5, 500, "end")}${R(738, 286, 406, 240, 3, c.card, c.line)}${T(760, 320, zh ? "主要破冰归因" : "TOP COLD-BREAK CAUSES", c.fg, 16, 700)}${causes || T(760, 390, zh ? "0 次缓存中断 · 全程高命中" : "Zero cold breaks recorded", c.sag, 17)}<line x1="0" y1="560" x2="1200" y2="560" stroke="${c.line}"/>${T(56, 601, "STANDARD SANDBOXED  ·  0 .ASAR  ·  0 CDP  ·  0 TELEMETRY", c.sub, 13, 600)}${T(1144, 601, "github.com/QuasarForge-boy/agy-relay", c.acc, 14, 700, "end")}</g></svg>`;
+    [zh ? "加权缓存命中率" : "KV-CACHE HIT", percent(d.weightedCacheHitRate), c.acc],
+    [zh ? "缓存中断浪费" : "BREAK WASTE", `${d.totalWastedTokens ? "−" : ""}${compact(d.totalWastedTokens)}`, d.totalColdBreaks ? c.ros : c.sil],
+    [zh ? "活跃工程耗时" : "ACTIVE TIME", seconds(d.totalActiveSec), c.sil],
+    [zh ? "启动定制预算" : "STARTUP BUDGET", Number.isFinite(bp) ? `${fixed(bp)}%` : "—", c.sil],
+  ].map(([l, v, t], i) => R(56 + i * 276, 142, 260, 122, 3, c.card, c.line) + R(56 + i * 276, 142, 260, 2, 0, i === 0 ? c.acc : t === c.ros ? c.ros : c.line) + T(78 + i * 276, 178, l, c.sub, 12.5) + T(78 + i * 276, 232, escape(v), t, 38, 700)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><defs><linearGradient id="topGlow" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="${c.acc}"/><stop offset="52%" stop-color="${c.glow}"/><stop offset="100%" stop-color="${c.prism}"/></linearGradient></defs>${R(0, 0, 1200, 630, 0, c.bg)}${R(0, 0, 1200, 3, 0, "url(#topGlow)")}${R(0, 560, 1200, 70, 0, c.bar)}<g font-family="'Segoe UI','JetBrains Mono',Consolas,'Microsoft YaHei',sans-serif">${T(56, 70, `AGY RELAY // ${d.days}D TELEMETRY DIGEST`, c.acc, 14, 700)}${T(56, 112, zh ? "Antigravity 会话性能与缓存战报" : "Antigravity Cache &amp; Latency Digest", c.fg, 32, 700)}${T(1144, 70, escape(`${buckets[0]?.date ?? ""} – ${buckets.at(-1)?.date ?? ""} UTC`), c.sub, 14, 500, "end")}${T(1144, 104, `${count(d.sessionCount)} ${zh ? "会话" : "sessions"} · ${count(d.totalSteps)} ${zh ? "步" : "steps"} · ${zh ? "峰值" : "Peak"} ${compact(d.peakContextTokens)}`, c.sub, 14, 500, "end")}${kpis}${R(56, 286, 664, 240, 3, c.card, c.line)}${T(78, 320, zh ? "每日上下文峰值分布" : "DAILY PEAK CONTEXT", c.fg, 16, 700)}${bars}${T(78, 504, escape(buckets[0]?.date ?? ""), c.sub, 12.5, 500)}${T(698, 504, escape(buckets.at(-1)?.date ?? ""), c.sub, 12.5, 500, "end")}${R(738, 286, 406, 240, 3, c.card, c.line)}${T(760, 320, zh ? "主要破冰归因" : "TOP COLD-BREAK CAUSES", c.fg, 16, 700)}${causes || T(760, 390, zh ? "0 次缓存中断 · 全程高命中" : "Zero cold breaks recorded", c.acc, 17)}<line x1="0" y1="560" x2="1200" y2="560" stroke="${c.line}"/>${T(56, 601, "STANDARD SANDBOXED  ·  0 .ASAR  ·  0 CDP  ·  0 TELEMETRY", c.sub, 13, 600)}${T(1144, 601, "github.com/QuasarForge-boy/agy-relay", c.acc, 14, 700, "end")}</g></svg>`;
 }
 
 export async function exportShareCardPng(d, opts) {
