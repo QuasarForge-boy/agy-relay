@@ -33,7 +33,7 @@ for (const file of files) {
     assert.ok(csp && css && encoded && loader, "Missing CSP, inline stylesheet, SDK payload, or loader");
     assert.doesNotMatch(css, /@import\b|url\(\s*['"]?(?:https?:)?\/\//i);
     assert.doesNotMatch(html, /<(?:img|iframe|source|link)\b[^>]*(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
-    for (const token of ["#111111", "#141414", "#181818", "#f0a43b", "#ffe0a3", "#7dd3fc", "#ea5455",
+    for (const token of ["#09090b", "#0d0d10", "#121216", "#f5f5f7", "#ffffff", "#e5484d",
       ".shell-root", ".topbar", ".top-tabs", ".hub-page", ".hub-search", ".hub-card-grid", ".statusbar",
       ".aurora-focus", ".aurora-edge", ".sparkline", ".ruler", ".metrics", ".tbl-scroll"]) {
       assert.ok(css.includes(token), `Missing visual token ${token}`);

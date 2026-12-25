@@ -79,8 +79,8 @@ export function digestView(state, t) {
 export function buildShareCardSvg(d, { lang = "en", theme = "dark", startupAudit = null } = {}) {
   const zh = lang === "zh";
   const c = theme === "light"
-    ? { bg: "#ffffff", bar: "#f4f4f5", card: "#fafafa", line: "#e4e4e7", fg: "#141414", sub: "#666666", acc: "#b86b0d", glow: "#e69530", prism: "#0284c7", sil: "#3f3f46", ros: "#cf222e", well: "#ebebee" }
-    : { bg: "#111111", bar: "#151515", card: "#1a1a1a", line: "#272727", fg: "#f2f2f2", sub: "#8c8c8c", acc: "#f0a43b", glow: "#ffe0a3", prism: "#7dd3fc", sil: "#d4d4d8", ros: "#ea5455", well: "#222222" };
+    ? { bg: "#ffffff", bar: "#f4f4f6", card: "#fafafa", line: "#e4e4e7", fg: "#09090b", sub: "#666670", acc: "#09090b", glow: "#52525b", prism: "#a1a1aa", sil: "#3f3f46", ros: "#e5484d", well: "#ebebee" }
+    : { bg: "#09090b", bar: "#101014", card: "#141418", line: "#24242a", fg: "#f5f5f7", sub: "#8a8a94", acc: "#f5f5f7", glow: "#ffffff", prism: "#9ca3af", sil: "#d4d4d8", ros: "#e5484d", well: "#1e1e24" };
   const R = (x, y, w, h, r, f, s = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"${s ? ` stroke="${s}"` : ""}/>`;
   const T = (x, y, txt, f, sz, w = 600, a = "") => `<text x="${x}" y="${y}" fill="${f}" font-size="${sz}" font-weight="${w}"${a ? ` text-anchor="${a}"` : ""}>${txt}</text>`;
   const buckets = d.dailyBuckets;

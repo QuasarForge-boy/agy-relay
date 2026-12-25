@@ -32,7 +32,26 @@ const paths = {
   home: '<path d="M3 9.5 10 3l7 6.5M5 8v8.5h10V8"/>',
   folder: '<path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.5l1.6 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5Z"/>',
   file: '<path d="M5 2.5h6.5L15.5 6.5v11H5z"/><path d="M11.5 2.5v4h4"/>',
+  bolt: '<path d="M11 2.5 4.8 11h4.7L9 17.5 15.2 9h-4.7Z"/>',
+  film: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 4v12M13 4v12M3 8h4M3 12h4M13 8h4M13 12h4"/>',
+  palette: '<circle cx="10" cy="10" r="7"/><circle cx="7.5" cy="8" r=".8" fill="currentColor"/><circle cx="12" cy="7.5" r=".8" fill="currentColor"/><circle cx="13" cy="11.5" r=".8" fill="currentColor"/><circle cx="8" cy="12.5" r=".8" fill="currentColor"/>',
+  phone: '<rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.8h2"/>',
 };
+
+const sceneGlyphMap = { "⚡": "bolt", "🎬": "film", "🎨": "palette", "📱": "phone", "📄": "file", "🔍": "search", "🛠️": "tools", "📚": "layers" };
+
+export function sceneGlyph(rawIcon, id = "") {
+  const byEmoji = sceneGlyphMap[rawIcon];
+  if (byEmoji) return icon(byEmoji);
+  const k = String(id).toLowerCase();
+  if (/video|remotion|3d|media/.test(k)) return icon("film");
+  if (/design|ui|front|creative/.test(k)) return icon("palette");
+  if (/mobile|harmony|android/.test(k)) return icon("phone");
+  if (/office|doc|mail/.test(k)) return icon("file");
+  if (/debug|web|browser|audit/.test(k)) return icon("search");
+  if (/minimal|code|fast/.test(k)) return icon("bolt");
+  return icon("layers");
+}
 
 export function icon(name) {
   return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;

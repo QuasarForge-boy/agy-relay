@@ -1,6 +1,6 @@
 import { scenesView } from "./scenes.js";
 import { breakTips } from "./copy.js";
-import { badge, button, compact, count, escape, exactSeconds, fixed, icon, kb, percent, seconds } from "./elements.js";
+import { badge, button, compact, count, escape, exactSeconds, fixed, icon, kb, percent, sceneGlyph, seconds } from "./elements.js";
 
 const empty = (message) => `<p class="empty">${message}</p>`;
 const heading = (title, subtitle) => `<div class="card-heading"><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ""}</div>`;
@@ -29,7 +29,7 @@ function hubSearchResults(state, t, query) {
   const files = (state.workspaceHub?.recentFiles ?? []).filter((f) =>
     `${f.name} ${f.displayPath} ${f.workspaceLabel || ""}`.toLowerCase().includes(q)).slice(0, 8);
   const rows = [
-    ...presets.map((p) => `<div class="hub-res-row"><div class="hub-row-ico">${escape(p.icon)}</div><div class="hub-row-txt"><strong>${escape(sceneTitle(p, state.lang))}</strong><span>${p.plugins.length} ${t.plugins}</span></div><button type="button" class="pill-btn primary" data-apply="${escape(p.id)}">${t.apply}</button></div>`),
+    ...presets.map((p) => `<div class="hub-res-row"><div class="hub-row-ico">${sceneGlyph(p.icon, p.id)}</div><div class="hub-row-txt"><strong>${escape(sceneTitle(p, state.lang))}</strong><span>${p.plugins.length} ${t.plugins}</span></div><button type="button" class="pill-btn primary" data-apply="${escape(p.id)}">${t.apply}</button></div>`),
     ...projects.map((p) => `<div class="hub-res-row"><div class="hub-row-ico">${icon("folder")}</div><div class="hub-row-txt"><strong>${escape(p.label)}</strong><span>${p.signals.slice(0, 3).map(escape).join(" · ") || t.hubProjectsSection}</span></div><button type="button" class="pill-btn" data-open-session="${escape(p.latestSessionId)}">${t.hubOpenBtn}</button></div>`),
     ...files.map((f) => `<div class="hub-res-row"><div class="hub-row-ico">${icon("file")}</div><div class="hub-row-txt"><strong>${escape(f.name)}</strong><span>${escape(f.displayPath)}</span></div>${fileActionBadge(f.action, t)}<button type="button" class="pill-btn" data-copy-path="${escape(f.displayPath)}">${t.hubCopyPath}</button></div>`),
     ...plugins.map((p) => `<div class="hub-res-row"><div class="hub-row-ico">${icon("diet")}</div><div class="hub-row-txt"><strong>${escape(p.displayName)}</strong><span>${p.enabled ? t.enabled : t.off} · ≈${count(p.estimatedTokens)} ${t.tokens}</span></div><button type="button" class="pill-btn" data-open-plugin="${escape(p.directory)}">${t.hubOpenBtn}</button></div>`),
@@ -94,10 +94,10 @@ export function homeView(state, t) {
       const willOn = plugins.filter((pl) => !pl.enabled && targetSet.has(pl.directory)).length;
       const willOff = plugins.filter((pl) => pl.enabled && !targetSet.has(pl.directory)).length;
       return `<article class="hub-scene-card${active ? " is-active aurora-edge" : ""}">
-        <div class="hub-sc-top"><span class="hub-sc-emo">${escape(p.icon)}</span>${active ? badge(t.active, "gold") : ""}</div>
+        <div class="hub-sc-top"><span class="hub-sc-ico">${sceneGlyph(p.icon, p.id)}</span>${active ? badge(t.active, "gold") : ""}</div>
         <div class="hub-sc-name">${escape(sceneTitle(p, state.lang))}</div>
         <div class="hub-sc-meta">${p.plugins.length} ${t.plugins}</div>
-        <button type="button" class="pill-btn ${active ? "" : "apply"}" data-apply="${id}" title="${escape(`+${willOn} / −${willOff} · ${t.applyTip}`)}">${active ? t.active : t.apply}</button>
+        <button type="button" class="pill-btn${active ? " primary" : ""}" data-apply="${id}" title="${escape(`+${willOn} / −${willOff} · ${t.applyTip}`)}">${active ? t.active : t.apply}</button>
       </article>`;
     }).join("")}</div>
     ${state.presetState?.lastSnapshot ? `<div class="hub-undo-bar"><span>${escape(state.presetState.lastSnapshot.presetName || "")}</span><button type="button" class="pill-btn sm" id="undo-preset">↶ ${t.undo}</button></div>` : ""}
@@ -116,7 +116,7 @@ export function homeView(state, t) {
             <div class="hub-proj-title">${escape(proj.label)}</div>
             <div class="hub-proj-sub">${escape(meta)}</div>
           </button>
-          ${recP && !proj.alreadyActive ? `<button type="button" class="hub-proj-preset" data-apply="${escape(recP.id)}" title="${t.recSwitch}">${escape(recP.icon)} ${escape(sceneTitle(recP, state.lang))}</button>` : ""}
+          ${recP && !proj.alreadyActive ? `<button type="button" class="hub-proj-preset" data-apply="${escape(recP.id)}" title="${t.recSwitch}">${sceneGlyph(recP.icon, recP.id)}<span>${escape(sceneTitle(recP, state.lang))}</span></button>` : ""}
         </article>`;
       }).join("")}</div>` : `<p class="hub-empty">${t.hubNoProjects}</p>`}</section>`;
 

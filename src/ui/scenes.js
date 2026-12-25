@@ -1,5 +1,5 @@
 import { SELF_PLUGIN_ID } from "../core/preset-model.mjs";
-import { badge, count, escape, fixed, icon } from "./elements.js";
+import { badge, count, escape, fixed, icon, sceneGlyph } from "./elements.js";
 
 const sceneName = (p, lang) => lang === "zh" && p.nameZh ? p.nameZh : p.name;
 const checked = (on) => on ? "checked" : "";
@@ -15,7 +15,7 @@ export function recBanner(state, t) {
   const name = escape(sceneName(preset, state.lang));
   const signals = rec.signals?.length ? ` · ${rec.signals.slice(0, 3).map(escape).join(", ")}` : "";
   return `<div class="rec-banner aurora-edge" role="status">
-    <div class="rec-copy">${icon("spark")}<span>${t.recPrefix} <code>${escape(rec.workspaceLabel || "workspace")}</code>${signals} · ${t.recSuggest} <strong>${escape(preset.icon)} ${name}</strong></span></div>
+    <div class="rec-copy">${icon("spark")}<span>${t.recPrefix} <code>${escape(rec.workspaceLabel || "workspace")}</code>${signals} · ${t.recSuggest} <strong>${name}</strong></span></div>
     <div class="rec-actions">
       <button type="button" class="button primary" data-apply="${escape(preset.id)}">${t.recSwitch}</button>
       <button type="button" class="button icon-button" id="dismiss-rec" title="${t.recIgnored}" aria-label="${t.recIgnored}">${icon("close")}</button>
@@ -70,7 +70,7 @@ function catalogBox(state, t) {
     const missing = tpl.missingPlugins.length
       ? `<div class="tpl-miss">${t.catalogMissing}: ${tpl.missingPlugins.slice(0, 3).map(escape).join(", ")}${tpl.missingPlugins.length > 3 ? "…" : ""}</div>` : "";
     return `<article class="card tpl-card${tpl.alreadyInstalled ? " installed" : ""}">
-      <div class="tpl-head"><span>${escape(tpl.icon)}</span><h4>${title}</h4><code>${escape(tpl.author)}</code></div>
+      <div class="tpl-head"><span class="glyph-box">${sceneGlyph(tpl.icon, tpl.id)}</span><h4>${title}</h4><code>${escape(tpl.author)}</code></div>
       <p class="tpl-desc">${desc}</p>
       <div class="tpl-meta">${badge(matchText, tpl.matchedPlugins.length || tpl.matchMode === "minimal" ? "gold" : "neutral")}</div>
       ${missing}
@@ -136,7 +136,7 @@ export function scenesView(state, t) {
     const willOff = plugins.filter((p) => p.enabled && !targetSet.has(p.directory)).length;
     const previewTip = `+${willOn} / −${willOff} · ${t.applyTip}`;
     return `<article class="card scene${active ? " selected aurora-edge" : ""}">
-      <div class="scene-title"><span>${escape(preset.icon)}</span><h3>${name}</h3>${active ? badge(t.active, "gold") : ""}</div>
+      <div class="scene-title"><span class="glyph-box">${sceneGlyph(preset.icon, preset.id)}</span><h3>${name}</h3>${active ? badge(t.active, "gold") : ""}</div>
       <p>${preset.plugins.length} ${preset.plugins.length === 1 && lang === "en" ? "plugin" : t.plugins}${mCount ? ` · ${mCount} ${mCount === 1 ? t.matcherCount : t.matchersCount}` : ""}</p>
       <div class="actions">${confirming ?
         `<button type="button" class="button danger" data-delete="${id}">${t.confirm}</button><button type="button" class="button" id="cancel-delete">${t.cancel}</button>` :
@@ -223,7 +223,7 @@ export function scenesView(state, t) {
   const needSlim = state.startupAudit.budget.budgetPct >= 60 && !presets.some((p) => p.id === "minimal-coding");
   const slimNudge = needSlim ? `<div class="rec-banner slim-nudge" role="status">
     <div class="rec-copy">${icon("diet")}<span>${t.quickMinimalHint}</span></div>
-    <button type="button" class="button sm primary" data-catalog-add="minimal-coding">⚡ ${t.quickMinimal}</button>
+    <button type="button" class="button sm primary" data-catalog-add="minimal-coding">${icon("bolt")}<span>${t.quickMinimal}</span></button>
   </div>` : "";
   return `<fieldset id="scenes" ${disabled(pending || state.loading)} aria-busy="${!!pending}">
     ${recBanner(state, t)}

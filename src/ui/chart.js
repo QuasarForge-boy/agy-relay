@@ -51,7 +51,7 @@ export function mountChart(container, cache, t) {
     canvas.innerHTML = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="${t.contextChart}">
       <defs>
         <linearGradient id="context-fill" x2="0" y2="1"><stop class="area-start" offset="0%"/><stop class="area-end" offset="100%"/></linearGradient>
-        <linearGradient id="curve" x1="0" y1="0" x2="1" y2="0"><stop stop-color="var(--amber)" offset="0%"/><stop stop-color="var(--glow)" offset="62%"/><stop stop-color="var(--prism)" offset="100%"/></linearGradient>
+        <linearGradient id="curve" x1="0" y1="0" x2="1" y2="0"><stop stop-color="var(--silver)" offset="0%"/><stop stop-color="var(--glow)" offset="55%"/><stop stop-color="var(--amber)" offset="100%"/></linearGradient>
       </defs>
       ${ticks}
       <text class="step-tick" x="${left - 6}" y="${top + 3}" text-anchor="end">${compact(ceiling)}</text>
