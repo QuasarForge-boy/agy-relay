@@ -1,7 +1,51 @@
-import { shareableText } from "./redaction.mjs";
+import { redactSecretsText, shareableText } from "./redaction.mjs";
 
 export const SELF_PLUGIN_ID = "agy-relay";
 export const MAX_IGNORED_SESSIONS = 200;
+
+export const MAX_PROJECT_PREFS = 100;
+
+export function safeProjectKey(key) {
+  return typeof key === "string" && key.length > 0 && key.length <= 96 && key.trim() === key &&
+    !/[\\/:\p{Cc}]|\.\./u.test(key) && shareableText(key) === key;
+}
+
+export function cleanProjectNote(note, tolerant = false) {
+  if (typeof note !== "string" || (!tolerant && /\p{Cc}/u.test(note))) {
+    throw new TypeError("Expected a note without control characters.");
+  }
+  const trimmed = note.replace(/\s+/g, " ").trim();
+  const cleaned = Array.from(redactSecretsText(shareableText(trimmed)).text);
+  if (!tolerant && (Array.from(trimmed).length > 120 || cleaned.length > 120)) {
+    throw new TypeError("Project notes may contain at most 120 characters.");
+  }
+  return cleaned.slice(0, 120).join("").trim();
+}
+
+export function setProjectPref(state, { projectKey, pinned, note }) {
+  if (!safeProjectKey(projectKey)) throw new TypeError("Invalid project key.");
+  if (pinned === undefined && note === undefined) throw new TypeError("Provide pinned or note.");
+  if (pinned !== undefined && typeof pinned !== "boolean") throw new TypeError("Expected a boolean pin.");
+  if (note !== undefined) note = cleanProjectNote(note);
+  state.projectPrefs ??= {};
+  if (typeof state.projectPrefs !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(state.projectPrefs))) {
+    state.projectPrefs = {};
+  }
+  const prefs = state.projectPrefs;
+  const exists = Object.hasOwn(prefs, projectKey);
+  const previous = exists ? prefs[projectKey] : null;
+  pinned ??= previous?.pinned ?? false;
+  note ??= previous?.note ?? "";
+  const pref = { pinned, note };
+  if (!pinned && !note) {
+    delete prefs[projectKey];
+  } else {
+    if (!exists && Object.keys(prefs).length >= MAX_PROJECT_PREFS) throw new TypeError("Too many project preferences.");
+    pref.updatedAt = new Date().toISOString();
+    Object.defineProperty(prefs, projectKey, { value: pref, enumerable: true, configurable: true, writable: true });
+  }
+  return { projectKey, pref, projectPrefs: prefs, presetState: state };
+}
 
 export function safeConversationId(id) {
   return typeof id === "string" && id.length <= 128 && id.trim().length > 0 && !/[\\/:\p{Cc}]|[. ]$/u.test(id);
@@ -20,7 +64,7 @@ export function protectSelf(directory, enabled, verb = "disable") {
 export function emptyState() {
   return {
     schemaVersion: 1, activePresetId: null, pinnedPlugins: [SELF_PLUGIN_ID], presets: [], lastSnapshot: null,
-    trackingEnabled: true, ignoredSessions: [],
+    trackingEnabled: true, projectPrefs: {}, ignoredSessions: [],
   };
 }
 

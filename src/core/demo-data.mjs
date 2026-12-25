@@ -5,7 +5,7 @@ import { digestAccumulator } from "./digest-model.mjs";
 import { buildHandoff } from "./handoff-format.mjs";
 import { analyzeLatency } from "./latency.mjs";
 import {
-  emptyState, exportPresetBundle, finishChange, importPresetBundle, pinEnabled, planChange, removePreset,
+  emptyState, exportPresetBundle, finishChange, importPresetBundle, pinEnabled, planChange, removePreset, setProjectPref,
   safeDirectory, setPin, setSessionIgnored, setTracking, upsert,
 } from "./preset-model.mjs";
 import { buildStartupReport } from "./startup-report.mjs";
@@ -153,7 +153,17 @@ function demoStartup(enabled) {
         ? "inspect_workspace_configuration_and_build_targets" : "action_" + i)),
     });
   }
+  const descriptions = new Map([
+    ["workspace-review", "Review pending changes and flag missing tests before a build."],
+    ["arkcli-build", "Build a HarmonyOS application and summarize compiler diagnostics."],
+    ["arkcli-test", "Run ArkUI tests and group failures by component."],
+    ["remotion-render", "Render a composition to MP4 with synchronized audio."],
+    ["remotion-preview", "Preview key frames and check caption timing."],
+    ["markdown-format", "Normalize Markdown headings, lists and code fences."],
+  ]);
+  for (const [directory, , description] of catalog) descriptions.set("plugin:" + directory, description);
   const skills = inventory.map(([name, source, descriptionChars, active = true]) => ({
+    description: descriptions.get(name) ?? descriptions.get(source),
     name, directory: name, source, descriptionChars, active, loose: source !== "builtin" && !source.startsWith("plugin:"),
     hash: name === "workspace-review" ? "9c1d1a2093bdb4669e0c204782cf25d94b24b3911b21b15b04d300bd10fe672bd" : null,
   }));
@@ -267,6 +277,7 @@ export function demoRpc({ startupAudit, presetState, activeAnalysis, sessionId }
     case "set_session_tracking": return setTracking(state, params.enabled);
     case "set_session_ignored": return setSessionIgnored(state, params.conversationId, params.ignored);
     case "pin_enabled_plugins": return pinEnabled(state, startupAudit);
+    case "set_project_pref": return setProjectPref(state, params);
     case "export_presets": return exportPresetBundle(state);
     case "import_presets": return importPresetBundle(state, params.bundle, { mode: params.mode });
     case "get_presets": return state;

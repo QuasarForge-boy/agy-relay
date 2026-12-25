@@ -9,7 +9,7 @@ import { generateHandoff, redactSecretsText } from "../src/core/handoff.mjs";
 import { resolvePaths } from "../src/core/paths.mjs";
 import { togglePlugin } from "../src/core/plugin-control.mjs";
 import {
-  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, pinEnabledPlugins, savePreset,
+  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, pinEnabledPlugins, savePreset, updateProjectPref,
   setSessionTracking, undoLastPreset,
 } from "../src/core/presets.mjs";
 import { analyzeSession, listSessions } from "../src/core/sessions.mjs";
@@ -22,6 +22,10 @@ const usage = [
   "",
   "  sessions [--limit N] [--json]",
   "  recent [--json]",
+  "  project pin <project-key> [--json]",
+  "  project unpin <project-key> [--json]",
+  "  project note <project-key> <text> [--json]",
+  "  project note <project-key> --clear [--json]",
   "  inspect [conversationId] [--json]",
   "  cache [conversationId] [--json]",
   "  latency [conversationId] [--json]",
@@ -48,12 +52,14 @@ const usage = [
 
 const sessionCommands = new Set(["inspect", "cache", "latency", "handoff"]);
 const managementActions = {
+  project: ["pin", "unpin", "note"],
   plugin: ["enable", "disable"],
   preset: ["list", "save", "apply", "delete", "undo", "export", "import", "recommend", "pin-enabled"],
   tracking: ["on", "off", "status"],
   catalog: ["list", "add"],
 };
 const extraOptions = {
+  note: new Set(["--clear"]),
   sessions: new Set(["--limit"]),
   handoff: new Set(["--max-chars", "--lang", "--no-git", "--out"]),
   digest: new Set(["--days", "--lang", "--md"]),
@@ -78,13 +84,13 @@ function parseArgs([command, ...args]) {
     const actions = managementActions[command];
     if (!actions.includes(options.action)) throw new UsageError("Expected " + command + " " + actions.join("|"));
   }
-  const needsTarget = ["enable", "disable", "save", "apply", "delete", "import", "add"].includes(options.action);
+  const needsTarget = command === "project" || ["enable", "disable", "save", "apply", "delete", "import", "add"].includes(options.action);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--json") {
       options.json = true;
     } else if (extraOptions[options.action ?? command]?.has(arg)) {
-      if (arg === "--md" || arg === "--apply") {
+      if (arg === "--clear" || arg === "--md" || arg === "--apply") {
         options[arg.slice(2)] = true;
         continue;
       }
@@ -114,21 +120,30 @@ function parseArgs([command, ...args]) {
       }
     } else if (needsTarget && !arg.startsWith("-") && !options.target) {
       options.target = arg;
+    } else if (options.action === "note" && !arg.startsWith("--") && options.note === undefined) {
+      options.note = arg;
     } else if (!arg.startsWith("-") && sessionCommands.has(command) && options.conversationId === undefined) {
       if (!arg.trim()) throw new UsageError("conversationId must be a nonempty string");
       options.conversationId = arg;
     } else {
-      throw new UsageError("Unexpected argument: " + arg);
+      throw new UsageError(command === "project" ? "Unexpected project argument" : "Unexpected argument: " + arg);
     }
   }
   if (needsTarget && !options.target?.trim()) {
     throw new UsageError("Missing argument for " + command + " " + options.action);
   }
+  if (options.action === "note" && Boolean(options.clear) === (options.note !== undefined)) {
+    throw new UsageError("project note requires either text or --clear");
+  }
   if (options.action === "save" && !options.plugins) throw new UsageError("preset save requires --plugins");
   return options;
 }
 
-async function managePlugins({ command, action, target, id, name, lang, apply, icon, plugins, matchers, workspace }) {
+async function managePlugins({ command, action, target, note, clear, id, name, lang, apply, icon, plugins, matchers, workspace }) {
+  if (command === "project") {
+    return updateProjectPref({ projectKey: target, ...(action === "note"
+      ? { note: clear ? "" : note } : { pinned: action === "pin" }) });
+  }
   if (command === "tracking") {
     const { trackingEnabled } = action === "status" ? loadPresetState() : setSessionTracking({ enabled: action === "on" });
     return { trackingEnabled };
@@ -163,6 +178,10 @@ async function managePlugins({ command, action, target, id, name, lang, apply, i
 }
 
 function formatChange(result) {
+  if (result.pref) {
+    const { pinned, note } = result.pref;
+    return result.projectKey + (pinned ? " [pinned]" : " [unpinned]") + (note ? "  " + note : "");
+  }
   if (result.templates) {
     return table(["Template ID", "Name", "Match", "Matched", "Missing", "Tokens", "Saved"],
       result.templates.map((item) => [item.id, item.name, item.matchMode, item.matchedPlugins.length,
@@ -335,8 +354,8 @@ async function main() {
     result = await getWorkspaceHub();
     if (!json) formatted = result.trackingPaused ? "Session tracking is paused." : [
       "Recent Projects",
-      table(["Project", "Sessions", "Recommended preset", "Last active"], result.recentProjects.map((p) =>
-        [p.label, p.sessionCount, p.recommendedPresetName ?? "—", p.lastActiveAt])),
+      table(["Project", "Sessions", "Recommended preset", "Last active", "Project key"], result.recentProjects.map((p) =>
+        [(p.pinned ? "[pinned] " : "") + p.label, p.sessionCount, p.recommendedPresetName ?? "—", p.lastActiveAt, p.projectKey])),
       "", "Recent Files",
       table(["File", "Project", "Action", "Touches", "Last touched"], result.recentFiles.map((f) =>
         [f.displayPath, f.workspaceLabel || "—", f.action, f.touches, f.lastTouchedAt])),
@@ -372,7 +391,8 @@ async function main() {
 }
 
 main().catch((error) => {
-  const message = redactSecretsText(error.message).text;
+  const message = process.argv[2] === "project" && error.path ? "Cannot access project preferences."
+    : redactSecretsText(error.message).text;
   if (Object.hasOwn(managementActions, process.argv[2]) && process.argv.includes("--json")) {
     process.stdout.write(JSON.stringify({ ok: false, code: error.code || "INVALID_REQUEST", message }) + "\n");
   } else process.stderr.write(message + "\n");

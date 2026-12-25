@@ -19,6 +19,11 @@ function safe(text) {
   return redactSecretsText(text).text;
 }
 
+function skillSummary(description) {
+  const chars = Array.from(safe(shareableText(description || "")).replace(/\s+/g, " ").trim());
+  return chars.length > 240 ? chars.slice(0, 239).join("") + "\u2026" : chars.join("");
+}
+
 function duplicateSkills(skills) {
   const byName = new Map();
   for (const skill of skills) {
@@ -29,10 +34,10 @@ function duplicateSkills(skills) {
   return [...byName.entries()]
     .filter(([, group]) => new Set(group.map((skill) => skill.source)).size > 1)
     .map(([name, group]) => ({
-      name: safe(name),
+      name: shareableText(name),
       exactCopy: Boolean(group[0].hash) && group.every((skill) => skill.hash === group[0].hash),
       instances: group.map(({ source, directory, hash, active }) => ({
-        source: safe(source), directory: safe(directory), hash, active,
+        source: shareableText(source), directory: shareableText(directory ?? ""), hash, active,
       })),
     }))
     .sort((left, right) => left.name.localeCompare(right.name));
@@ -53,7 +58,7 @@ function looseSkillClusters(skills) {
     .map(([family, names]) => ({
       family,
       count: names.size,
-      skills: [...names].sort().map(safe),
+      skills: [...names].sort().map(shareableText),
       suggestion: "Package related skills in the " + family + "-pack plugin.",
     }))
     .sort((left, right) => right.count - left.count || left.family.localeCompare(right.family));
@@ -156,7 +161,8 @@ export function buildStartupReport({ plugins, skills, servers }) {
     totalSchemaBytes: activeMcps.reduce((sum, server) => sum + server.schemaBytes, 0),
   };
   const duplicates = duplicateSkills(skills);
-  const duplicateNames = new Set(duplicates.map(({ name }) => name));
+  const duplicateSources = new Map(duplicates.map(({ name, instances, exactCopy }) =>
+    [name, instances.map(({ source, active }) => ({ source: shareableText(source), active, exactCopy }))]));
   const mcpNameRisks = mcpRisks(servers);
   const looseClusters = looseSkillClusters(skills);
   return {
@@ -165,7 +171,9 @@ export function buildStartupReport({ plugins, skills, servers }) {
       name: shareableText(skill.name), source: shareableText(skill.source),
       active: Boolean(skill.active), loose: Boolean(skill.loose),
       estimatedTokens: Math.ceil((skill.descriptionChars || 0) / 4),
-      duplicate: duplicateNames.has(safe(skill.name)),
+      description: skillSummary(skill.description),
+      duplicate: duplicateSources.has(shareableText(skill.name)),
+      duplicateSources: duplicateSources.get(shareableText(skill.name)) ?? [],
     })).sort((a, b) => b.active - a.active || b.estimatedTokens - a.estimatedTokens || a.name.localeCompare(b.name)),
     plugins: plugins.map(({ directory, name, displayName, description, enabled, skillCount, subagentCount, ruleCount, hookCount }) => ({
       directory: safe(directory), name: safe(name), enabled, skillCount, subagentCount, ruleCount, hookCount,

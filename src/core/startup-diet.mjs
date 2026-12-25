@@ -111,6 +111,7 @@ function scanSkills(root, { source, active = true, loose = false }) {
     if (!isFile) continue;
     const text = readText(file).replaceAll("\r\n", "\n");
     const frontmatter = /^\uFEFF?---[ \t]*\n((?:[^\n]*\n)*?)---[ \t]*(?:\n|$)/.exec(text)?.[1] ?? "";
+    const description = yamlValue(frontmatter, "description");
     skills.push({
       name: yamlValue(frontmatter, "name") || entry.name,
       directory: entry.name,
@@ -118,7 +119,7 @@ function scanSkills(root, { source, active = true, loose = false }) {
       source,
       active,
       loose,
-      descriptionChars: yamlValue(frontmatter, "description").length,
+      description, descriptionChars: description.length,
     });
   }
   return skills;

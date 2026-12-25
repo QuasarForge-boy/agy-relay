@@ -46,9 +46,10 @@ for (const file of files) {
     for (const key of ["copy-id", "prev-session", "next-session", "live-toggle", "tracking-toggle", "toggle_plugin",
       "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset", "match_workspace",
       "get_workspace_hub", "poll_session_delta", "get_digest", "export_presets", "import_presets", "get_catalog",
-      "install_catalog_preset", "set_session_tracking", "set_session_ignored", "pin_enabled_plugins", "preset-form",
-      "undo-preset", "data-toggle", "plugin-search", "hub-search", "skill-search", "export-card", "toggle-catalog",
-      "data-relay-apply", "pin-enabled", "fx-toggle"]) {
+      "install_catalog_preset", "set_session_tracking", "set_session_ignored", "pin_enabled_plugins",
+      "set_project_pref", "preset-form", "undo-preset", "data-toggle", "plugin-search", "hub-search",
+      "skill-search", "export-card", "toggle-catalog", "data-relay-apply", "pin-enabled", "fx-toggle",
+      "data-pin-project", "data-note-project", "data-expand-skill"]) {
       assert.ok(sdkBundle.includes(key), `Missing control or RPC ${key}`);
     }
     for (const signature of ["ui/initialize", "ui/notifications/initialized", "ui/notifications/tool-result", "ui/message", "getHostCapabilities", "callServerTool", "relay_rpc"]) {
@@ -210,4 +211,32 @@ test("v1.6 UI renders minimal AGY Relay overview hub, recent projects, recent fi
   assert.match(dietHtml, /id="skills-panel"/);
   assert.match(dietHtml, /id="skill-search"/);
   assert.match(dietHtml, /workspace-review/);
+});
+
+test("v1.7 UI renders project pin/note controls and expandable SKILL.md detail drawers", () => {
+  const bundle = getDemoBundle();
+  const state = {
+    ...bundle, analysis: bundle.activeAnalysis, lang: "zh", catalog: demoRpc(bundle, "get_catalog"),
+    workspaceHub: bundle.workspaceHub, hubQuery: "", skillFilter: "all", skillQuery: "", skillsExpanded: false,
+    expandedSkills: new Set(), editingProjectNote: null,
+    pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
+  };
+  const projectKey = state.workspaceHub.recentProjects.at(-1).projectKey;
+  state.presetState = demoRpc(state, "set_project_pref", { projectKey, pinned: true, note: "Launch trailer work" }).presetState;
+  state.workspaceHub = demoRpc(state, "get_workspace_hub");
+  const hubHtml = homeView(state, copy.zh);
+  assert.match(hubHtml, /is-pinned/);
+  assert.match(hubHtml, /Launch trailer work/);
+  assert.match(hubHtml, /data-pin-project=/);
+  assert.match(hubHtml, /data-note-project=/);
+
+  state.editingProjectNote = { projectKey, note: "Launch trailer work" };
+  assert.match(homeView(state, copy.zh), /id="proj-note-form"/);
+
+  const dupSkill = state.startupAudit.skills.find((s) => s.duplicate);
+  assert.ok(dupSkill && dupSkill.description);
+  state.expandedSkills.add(`${dupSkill.source}::${dupSkill.name}`);
+  const dietHtml = dietView(state, copy.zh);
+  assert.match(dietHtml, /class="skill-detail"/);
+  assert.match(dietHtml, /同名重复来源/);
 });

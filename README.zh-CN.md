@@ -42,7 +42,13 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 | **交接** | 可编辑的 Markdown，包含目标、约束、文件、命令、近期总结和可选的 Git 快照。生成时消耗 0 个 LLM Token。 |
 | **周报** | 近 7 天 / 30 天跨会话缓存趋势、破冰原因占比、高上下文会话排行、Markdown 周报与 1200×630 脱敏战报 PNG 导出 |
 
-### v1.6.0 新功能
+### v1.7.0 新功能
+
+- **暗夜纯黑 × 冰雪纯白极简单色美学**：全面定调深邃暗夜纯黑基底（`#09090b` / `#121216`）× 冰雪纯白主色调（`#ffffff` / `#f5f5f7`），搭配柔和纯白霜雪流光边与全站统一纤细单色线性 SVG 图标（彻底清除彩色系统 Emoji 与花哨杂色，仅在真正缓存破冰与删除告警处保留一滴克制红 `#e5484d`）。
+- **最近项目置顶 & 本地私密备注**：支持在「最近项目」方卡一键置顶常用工作区并添加一句本地备注（≤120 字，自动脱敏且绝不随导出预设 JSON 外泄）；终端同样支持 `agy-relay project pin|unpin|note <key>`。
+- **Skills 点击展开 `SKILL.md` 摘要与重复来源对比**：在「Skills 技能清单」点击任意技能行原地展开脱敏后的 `SKILL.md` 简介摘要，若是同名重复项可直接并排对比各副本来源与「完全一致 / 内容有差异」状态，0 泄露本机目录路径。
+
+### v1.6.0 核心能力
 
 - **极简工作台总览 & 单行清爽顶栏**：收束多层厚重外壳为 1 行轻量标签栏，回归纯中性深石墨哑光质感；新增 **AGY Relay 工作台总览**，集成极光流光统一搜索框、4 行清晰入口、快捷场景预设、**最近项目** 2 列大卡（带推荐场景一键切换）与 **最近访问文件**（自动脱敏相对路径、已修改/新建/已读取徽标、触达次数与一键复制路径）。
 - **透明 Skills 技能清单**：在「插件与技能」页新增完整 Skills 浏览器，支持搜索与「全部 / 活跃 / 散装 / 重复」筛选，清晰展示来源与 Token 占用，绝不暴露本机用户名绝对路径。
@@ -103,6 +109,8 @@ node ./bin/agy-relay.mjs tracking on
 node ./bin/agy-relay.mjs catalog list
 node ./bin/agy-relay.mjs catalog add frontend-studio --lang zh --apply
 node ./bin/agy-relay.mjs recent
+node ./bin/agy-relay.mjs project pin agy-relay
+node ./bin/agy-relay.mjs project note agy-relay "v1.7 极简工作台"
 node ./bin/agy-relay.mjs digest --days 7 --md --lang zh
 ```
 

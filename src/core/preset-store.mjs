@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { resolvePaths } from "./paths.mjs";
 import {
-  emptyState, MAX_IGNORED_SESSIONS, normalizeMatchers, safeConversationId, safeDirectory, SELF_PLUGIN_ID,
+  cleanProjectNote, MAX_PROJECT_PREFS, safeProjectKey, emptyState, MAX_IGNORED_SESSIONS, normalizeMatchers, safeConversationId, safeDirectory, SELF_PLUGIN_ID,
 } from "./preset-model.mjs";
 
 const directoryList = (value) => Array.isArray(value) && value.every(safeDirectory);
@@ -28,10 +28,25 @@ export function loadPresetState({ paths } = {}) {
       preset.matchers = [];
     }
   }
+  const entries = [];
+  if (state.projectPrefs && typeof state.projectPrefs === "object" && !Array.isArray(state.projectPrefs)) {
+    for (const [key, value] of Object.entries(state.projectPrefs)) {
+      if (!safeProjectKey(key) || !value || typeof value !== "object" || Array.isArray(value)) continue;
+      const pinned = Boolean(value.pinned);
+      const note = typeof value.note === "string" ? cleanProjectNote(value.note, true) : "";
+      if (!pinned && !note) continue;
+      const pref = { pinned, note };
+      if (typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt))) {
+        pref.updatedAt = new Date(value.updatedAt).toISOString();
+      }
+      entries.push([key, pref]);
+      if (entries.length === MAX_PROJECT_PREFS) break;
+    }
+  }
   const pins = Array.isArray(state.pinnedPlugins) ? state.pinnedPlugins.filter(safeDirectory) : [];
   const ignored = Array.isArray(state.ignoredSessions) ? state.ignoredSessions.filter(safeConversationId) : [];
   return {
-    schemaVersion: 1, presets, pinnedPlugins: [...new Set([SELF_PLUGIN_ID, ...pins])],
+    schemaVersion: 1, presets, projectPrefs: Object.fromEntries(entries), pinnedPlugins: [...new Set([SELF_PLUGIN_ID, ...pins])],
     trackingEnabled: state.trackingEnabled !== false,
     ignoredSessions: [...new Set(ignored)].slice(0, MAX_IGNORED_SESSIONS),
     activePresetId: presets.some((p) => p.id === state.activePresetId) ? state.activePresetId : null,

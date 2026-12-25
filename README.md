@@ -42,7 +42,13 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 | **Handoff** | Editable Markdown with goals, constraints, files, commands, recent summaries, and an optional Git snapshot. Generation uses zero LLM tokens. |
 | **Digest** | 7-day / 30-day session trends, cold-break cause share, top sessions by context, Markdown export, and sanitized 1200×630 PNG report cards |
 
-### New in v1.6.0
+### New in v1.7.0
+
+- **Pure Obsidian × Frost-White Monochrome Workbench**: Rebuilt the visual palette into deep matte obsidian (`#09090b`) and crisp frost-white (`#ffffff / #f5f5f7`) with soft snow-white aurora focus rims, zero multi-color noise, zero colorful system emojis (unified thin linear monochrome SVG icons everywhere), and a single restrained crimson accent (`#e5484d`) reserved strictly for real cache breaks and danger alerts.
+- **Pinned Projects & Private Project Notes**: Pin high-priority workspaces to the top of **Recent Projects** and attach a private local note (≤120 chars, redacted and never exported into shareable preset bundles). Also available via CLI: `agy-relay project pin|unpin|note <key>`.
+- **Expandable `SKILL.md` Summaries & Duplicate Provenance**: Click any row in **Loaded Skills** to expand its sanitized `SKILL.md` frontmatter description and inspect side-by-side duplicate source provenance (`Exact copy` vs `Divergent`) without exposing any local directory paths.
+
+### Included in v1.6.0
 
 - **Minimal Overview Hub & Single-Row Tab Shell**: Replaced heavy multi-bar chrome with a clean single-row tab bar and matte graphite landing hub — unified aurora-glow omnibar search, 4 crisp entry rows, quick scene preset cards, **Recent Projects** 2-column workspace cards with 1-click preset matching, and **Recent Files** (sanitized relative paths, edit/create/read badges, touch count, 1-click copy).
 - **Transparent Skills Inventory**: Browse and search every loaded skill in **Plugins & Skills** with active/loose/duplicate filter chips, source attribution, and estimated token cost—zero local user home paths exposed.
@@ -103,6 +109,8 @@ node ./bin/agy-relay.mjs tracking on
 node ./bin/agy-relay.mjs catalog list
 node ./bin/agy-relay.mjs catalog add frontend-studio --apply
 node ./bin/agy-relay.mjs recent
+node ./bin/agy-relay.mjs project pin agy-relay
+node ./bin/agy-relay.mjs project note agy-relay "v1.7 release workbench"
 node ./bin/agy-relay.mjs digest --days 7 --md --lang en
 ```
 

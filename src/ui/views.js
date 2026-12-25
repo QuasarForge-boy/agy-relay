@@ -23,9 +23,9 @@ function hubSearchResults(state, t, query) {
   const plugins = (state.startupAudit?.plugins ?? []).filter((p) =>
     `${p.displayName} ${p.directory} ${p.description || ""}`.toLowerCase().includes(q)).slice(0, 6);
   const skills = (state.startupAudit?.skills ?? []).filter((s) =>
-    `${s.name} ${s.source}`.toLowerCase().includes(q)).slice(0, 6);
+    `${s.name} ${s.source} ${s.description || ""}`.toLowerCase().includes(q)).slice(0, 6);
   const projects = (state.workspaceHub?.recentProjects ?? []).filter((p) =>
-    `${p.label} ${(p.signals || []).join(" ")} ${p.latestSessionTitle || ""}`.toLowerCase().includes(q)).slice(0, 4);
+    `${p.label} ${p.note || ""} ${(p.signals || []).join(" ")} ${p.latestSessionTitle || ""}`.toLowerCase().includes(q)).slice(0, 4);
   const files = (state.workspaceHub?.recentFiles ?? []).filter((f) =>
     `${f.name} ${f.displayPath} ${f.workspaceLabel || ""}`.toLowerCase().includes(q)).slice(0, 8);
   const rows = [
@@ -107,16 +107,31 @@ export function homeView(state, t) {
     ? `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubProjectsSection}</h2></div>
         <div class="hub-paused-strip"><span>${icon("eyeOff")} ${t.trackPausedHelp}</span><button type="button" class="pill-btn primary sm" id="enable-tracking">${t.enableTracking}</button></div></section>`
     : `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubProjectsSection}</h2></div>
-      ${hub.recentProjects?.length ? `<div class="hub-card-grid">${hub.recentProjects.slice(0, 4).map((proj) => {
+      ${hub.recentProjects?.length ? `<div class="hub-card-grid">${hub.recentProjects.slice(0, 6).map((proj) => {
         const recP = proj.recommendedPresetId ? presets.find((p) => p.id === proj.recommendedPresetId) : null;
+        const pKey = escape(proj.projectKey || proj.id);
+        const editing = state.editingProjectNote?.projectKey === proj.projectKey;
         const meta = [...(proj.signals || []).slice(0, 3), `${proj.sessionCount} ${t.hubSessionsCount}`].join(" · ");
-        return `<article class="hub-proj-card">
+        return `<article class="hub-proj-card${proj.pinned ? " is-pinned" : ""}">
+          <div class="hub-proj-tools">
+            <button type="button" class="hub-proj-act" data-pin-project="${pKey}" aria-pressed="${Boolean(proj.pinned)}" title="${proj.pinned ? t.unpinProject : t.pinProject}" aria-label="${proj.pinned ? t.unpinProject : t.pinProject}">${icon("pin")}</button>
+            <button type="button" class="hub-proj-act" data-note-project="${pKey}" aria-pressed="${editing}" title="${t.editNote}" aria-label="${t.editNote}">${icon("edit")}</button>
+          </div>
           <button type="button" class="hub-proj-hit" data-open-session="${escape(proj.latestSessionId)}">
             <div class="hub-proj-visual">${icon("folder")}</div>
             <div class="hub-proj-title">${escape(proj.label)}</div>
             <div class="hub-proj-sub">${escape(meta)}</div>
+            ${proj.note && !editing ? `<div class="hub-proj-note" title="${escape(proj.note)}">${escape(proj.note)}</div>` : ""}
           </button>
           ${recP && !proj.alreadyActive ? `<button type="button" class="hub-proj-preset" data-apply="${escape(recP.id)}" title="${t.recSwitch}">${sceneGlyph(recP.icon, recP.id)}<span>${escape(sceneTitle(recP, state.lang))}</span></button>` : ""}
+          ${editing ? `<form class="hub-note-form" id="proj-note-form">
+            <input type="text" id="proj-note-input" maxlength="120" value="${escape(state.editingProjectNote.note || "")}" placeholder="${t.notePlaceholder}" aria-label="${t.editNote}">
+            <div class="hub-note-acts">
+              <button type="submit" class="pill-btn primary sm">${t.saveNote}</button>
+              ${proj.note ? `<button type="button" class="pill-btn sm" id="proj-note-clear">${t.clearNote}</button>` : ""}
+              <button type="button" class="pill-btn sm" id="proj-note-cancel">${t.cancel}</button>
+            </div>
+          </form>` : ""}
         </article>`;
       }).join("")}</div>` : `<p class="hub-empty">${t.hubNoProjects}</p>`}</section>`;
 
@@ -149,7 +164,7 @@ function skillsInventoryView(state, t) {
     if (filter === "active" && !s.active) return false;
     if (filter === "loose" && !s.loose) return false;
     if (filter === "dup" && !s.duplicate) return false;
-    if (query && !`${s.name} ${s.source}`.toLowerCase().includes(query)) return false;
+    if (query && !`${s.name} ${s.source} ${s.description || ""}`.toLowerCase().includes(query)) return false;
     return true;
   });
   const showAll = state.skillsExpanded === true || Boolean(query);
@@ -168,10 +183,22 @@ function skillsInventoryView(state, t) {
         ${dupCount ? chip("dup", t.skillFilterDup, dupCount) : ""}
       </div>
     </div>
-    ${visible.length ? `<div class="skill-grid">${visible.map((s) => `<div class="skill-row${s.active ? " is-on" : ""}">
-      <div class="skill-main"><i class="cat-dot${s.active ? " on" : ""}"></i><strong title="${escape(s.name)}">${escape(s.name)}</strong><code>${escape(s.source)}</code></div>
-      <div class="skill-meta">${s.duplicate ? badge(t.skillFilterDup, "red") : ""}${s.loose ? badge(t.skillFilterLoose) : ""}${badge(`≈${count(s.estimatedTokens)} ${t.tokens}`, s.active ? "gold" : "neutral")}</div>
-    </div>`).join("")}</div>` : empty(t.noMatchSkills)}
+    ${visible.length ? `<div class="skill-grid">${visible.map((s) => {
+      const sKey = `${s.source}::${s.name}`;
+      const open = Boolean(state.expandedSkills?.has(sKey));
+      const dups = s.duplicateSources ?? [];
+      return `<article class="skill-row${s.active ? " is-on" : ""}${open ? " is-open" : ""}">
+        <button type="button" class="skill-trigger" data-expand-skill="${escape(sKey)}" aria-expanded="${open}">
+          <div class="skill-main"><i class="cat-dot${s.active ? " on" : ""}"></i><strong title="${escape(s.name)}">${escape(s.name)}</strong><code>${escape(s.source)}</code></div>
+          <div class="skill-meta">${s.duplicate ? badge(t.skillFilterDup, "red") : ""}${s.loose ? badge(t.skillFilterLoose) : ""}${badge(`≈${count(s.estimatedTokens)} ${t.tokens}`, s.active ? "gold" : "neutral")}<span class="skill-chev">${icon("chevron")}</span></div>
+        </button>
+        ${open ? `<div class="skill-detail">
+          <p class="skill-desc">${escape(s.description || t.skillNoDesc)}</p>
+          ${dups.length > 1 ? `<div class="skill-dups"><span class="skill-dup-lbl">${t.skillDupSources}:</span>${dups.map((d) =>
+            badge(`${escape(d.source)} · ${d.active ? t.skillFilterActive : t.off} · ${d.exactCopy ? t.skillExactCopy : t.skillDivergent}`, d.exactCopy ? "silver" : "red")).join("")}</div>` : ""}
+        </div>` : ""}
+      </article>`;
+    }).join("")}</div>` : empty(t.noMatchSkills)}
     ${!query && filtered.length > 24 ? `<div class="skill-more-bar"><button type="button" class="pill-btn sm" id="toggle-skills-more">${showAll ? t.skillLess : `${t.skillMore} (${filtered.length})`}</button></div>` : ""}
   </section>`;
 }

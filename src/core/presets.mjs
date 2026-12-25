@@ -1,7 +1,7 @@
 import { resolvePaths } from "./paths.mjs";
 import { assertValidPluginDir, runAgyPluginToggle, withPluginLock } from "./plugin-control.mjs";
 import {
-  exportPresetBundle, finishChange, importPresetBundle, pinEnabled, planChange, removePreset, setPin,
+  exportPresetBundle, finishChange, importPresetBundle, pinEnabled, planChange, removePreset, setPin, setProjectPref,
   setSessionIgnored, setTracking, upsert,
 } from "./preset-model.mjs";
 import { loadPresetState, persist } from "./preset-store.mjs";
@@ -19,6 +19,10 @@ export function toggleIgnoredSession({ paths, conversationId, ignored }) {
 
 export function pinEnabledPlugins({ paths } = {}) {
   return persist(paths, pinEnabled(loadPresetState({ paths }), auditStartup({ paths })));
+}
+
+export function updateProjectPref({ paths, projectKey, pinned, note }) {
+  return persist(paths, setProjectPref(loadPresetState({ paths }), { projectKey, pinned, note }));
 }
 
 export function exportPresets({ paths } = {}) {

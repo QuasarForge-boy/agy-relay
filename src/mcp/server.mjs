@@ -12,7 +12,7 @@ import { evaluateAlert, pollSessionDelta } from "../core/live-watch.mjs";
 import { togglePlugin } from "../core/plugin-control.mjs";
 import { safeConversationId } from "../core/preset-model.mjs";
 import {
-  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, pinEnabledPlugins, savePreset,
+  applyPreset, deletePreset, exportPresets, importPresets, loadPresetState, pinEnabledPlugins, savePreset, updateProjectPref,
   setSessionTracking, toggleIgnoredSession, togglePinnedPlugin, undoLastPreset,
 } from "../core/presets.mjs";
 import { shareableText } from "../core/redaction.mjs";
@@ -28,7 +28,7 @@ const tabs = ["xray", "latency", "handoff", "diet", "digest"];
 const languages = ["en", "zh"];
 const rpcMethods = ["list_sessions", "analyze_session", "generate_handoff", "audit_startup", "get_demo_bundle",
   "toggle_plugin", "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset",
-  "match_workspace", "get_workspace_hub", "poll_session_delta", "get_digest", "export_presets", "import_presets",
+  "set_project_pref", "match_workspace", "get_workspace_hub", "poll_session_delta", "get_digest", "export_presets", "import_presets",
   "get_catalog", "install_catalog_preset", "set_session_tracking", "set_session_ignored", "pin_enabled_plugins"];
 const resource = {
   uri: "ui://agy-relay/app.html",
@@ -174,6 +174,7 @@ function errorResponse(id, code, message) {
 }
 
 function safeMessage(error) {
+  if (error?.path) return "Cannot access local data.";
   return redactSecretsText(error instanceof Error ? error.message : "Request failed").text;
 }
 
@@ -262,6 +263,11 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
       case "export_presets":
         only(params, []);
         return exportPresets({ paths });
+      case "set_project_pref":
+        only(params, ["projectKey", "pinned", "note"]);
+        return presetRequest(() => updateProjectPref({
+          paths, projectKey: params.projectKey, pinned: params.pinned, note: params.note,
+        }));
       case "import_presets":
         only(params, ["bundle", "mode"]);
         return presetRequest(() => importPresets({ paths, bundle: optionsObject(params.bundle), mode: params.mode }));

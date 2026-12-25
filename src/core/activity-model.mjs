@@ -1,4 +1,5 @@
 import { shareableText, redactSecretsText } from "./redaction.mjs";
+import { safeProjectKey } from "./preset-model.mjs";
 import { rankPresets } from "./workspace-model.mjs";
 
 const priority = { read: 1, created: 2, edited: 3 };
@@ -79,6 +80,38 @@ export function mergeRecentFiles(fileLists, { limit = 20 } = {}) {
     b.lastTouchedAt.localeCompare(a.lastTouchedAt) || b.touches - a.touches).slice(0, limit);
 }
 
+function projectHash(key) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+function assignProjectKeys(groups) {
+  const used = new Set(), repeated = new Set();
+  for (const group of groups.values()) {
+    group.label = shareableText(group.latest.workspaceLabel.trim());
+    const slug = group.label.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "") || "project";
+    const base = slug.slice(0, 96).replace(/[\uD800-\uDBFF]$/, "");
+    group.base = safeProjectKey(base) ? base : "project";
+    if (used.has(group.base)) repeated.add(group.base);
+    used.add(group.base);
+  }
+  // Reserve literal slugs first, then resolve even hash collisions in stable order.
+  for (const key of [...groups.keys()].sort()) {
+    const group = groups.get(key);
+    group.projectKey = group.base;
+    if (!repeated.has(group.base) && group.label !== "[REDACTED]") continue;
+    const stem = group.base.slice(0, 87).replace(/[\uD800-\uDBFF]$/, "");
+    const prefix = safeProjectKey(stem + "-00000000") ? stem : "project";
+    let attempt = 0;
+    do {
+      group.projectKey = prefix + "-" + projectHash(attempt ? key + ":" + attempt : key);
+      attempt++;
+    } while (used.has(group.projectKey));
+    used.add(group.projectKey);
+  }
+}
+
 export function buildRecentProjects(sessionContexts, { presetState, startupAudit, limit = 8 } = {}) {
   const groups = new Map();
   for (const context of sessionContexts) {
@@ -96,15 +129,18 @@ export function buildRecentProjects(sessionContexts, { presetState, startupAudit
     }
     groups.set(key, group);
   }
-  return [...groups.values()].map(({ latest, sessionCount, lastActiveAt, entries, signals }) => {
-    const label = shareableText(latest.workspaceLabel.trim());
+  assignProjectKeys(groups);
+  return [...groups.values()].map(({ latest, sessionCount, lastActiveAt, entries, signals, label, projectKey }) => {
+    const pref = presetState?.projectPrefs?.[projectKey];
     const workspace = { workspaceLabel: label, entries: [...entries], signals: [...signals].sort() };
     const { recommendedPresetId, recommendedPresetName, alreadyActive, confidence } =
       rankPresets(workspace, presetState, startupAudit);
     return {
+      projectKey, pinned: Boolean(pref?.pinned), note: typeof pref?.note === "string" ? pref.note : "",
       id: latest.conversationId, label, signals: workspace.signals, sessionCount, lastActiveAt,
       latestSessionId: latest.conversationId, latestSessionTitle: shareableText(latest.title ?? ""),
       recommendedPresetId, recommendedPresetName, alreadyActive, confidence,
     };
-  }).sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt) || b.sessionCount - a.sessionCount).slice(0, limit);
+  }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastActiveAt.localeCompare(a.lastActiveAt) ||
+    b.sessionCount - a.sessionCount || a.label.localeCompare(b.label)).slice(0, limit);
 }

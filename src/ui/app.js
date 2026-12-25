@@ -23,7 +23,8 @@ const state = {
   presetState: null, draftPreset: null, pending: "", confirmDelete: null, feedback: null,
   catalog: null, catalogOpen: null, relayBanner: "",
   workspaceRec: null, workspaceHub: null, dismissedRec: "", importOpen: false, importDraft: "",
-  hubQuery: "", skillFilter: "all", skillQuery: "", skillsExpanded: false,
+  hubQuery: "", skillFilter: "all", skillQuery: "", skillsExpanded: false, expandedSkills: new Set(),
+  editingProjectNote: null,
   pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
   live: false, liveCursor: null, dismissedAlert: "",
   digest: null, digestDays: 7, digestLoading: false,
@@ -129,7 +130,7 @@ function statusBar(t) {
     <div class="sb-seg">
       <button type="button" id="fx-toggle" class="sb-btn" aria-pressed="${!calm}">${icon("spark")}<span>${calm ? t.glowOff : t.glowOn}</span></button>
       <span class="sb-item sb-hide">${!isTracking() ? "PLUGIN ONLY" : state.live ? "LIVE · 5s" : "READY"}</span>
-      <span class="sb-item">AGY Relay v1.6.0</span>
+      <span class="sb-item">AGY Relay v1.7.0</span>
     </div>`;
 }
 
@@ -225,7 +226,7 @@ function render() {
     updateDraftControls();
   }
   if (activeOption) panel.querySelector(`[name="${activeOption}"]`)?.focus({ preventScroll: true });
-  else if (activeId && activeId !== "markdown" && activeId !== "import-text") {
+  else if (activeId && activeId !== "markdown" && activeId !== "import-text" && activeId !== "proj-note-input") {
     const el = byId(activeId);
     el?.focus({ preventScroll: true });
     if (selStart !== null && el?.setSelectionRange) el.setSelectionRange(selStart, selStart);
@@ -760,6 +761,15 @@ byId("panel").addEventListener("submit", (event) => {
     const raw = state.draftPreset.matchers;
     const matchers = Array.isArray(raw) ? raw : String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
     void mutate("save_preset", { ...state.draftPreset, matchers });
+  } else if (event.target.id === "proj-note-form" && state.editingProjectNote) {
+    const { projectKey, note } = state.editingProjectNote;
+    void mutate("set_project_pref", { projectKey, note: String(note || "").trim() }).then((res) => {
+      if (res) {
+        state.editingProjectNote = null;
+        notify(tr().projectUpdated);
+        render();
+      }
+    });
   }
 });
 
@@ -802,6 +812,33 @@ byId("panel").addEventListener("click", async (event) => {
   } else if (data.sfilter) {
     state.skillFilter = data.sfilter;
     render();
+  } else if (data.expandSkill) {
+    if (state.expandedSkills.has(data.expandSkill)) state.expandedSkills.delete(data.expandSkill);
+    else state.expandedSkills.add(data.expandSkill);
+    render();
+  } else if (data.pinProject) {
+    const proj = state.workspaceHub?.recentProjects?.find((p) => p.projectKey === data.pinProject);
+    void mutate("set_project_pref", { projectKey: data.pinProject, pinned: !proj?.pinned }).then((res) => {
+      if (res) notify(tr().projectUpdated);
+    });
+  } else if (data.noteProject) {
+    const proj = state.workspaceHub?.recentProjects?.find((p) => p.projectKey === data.noteProject);
+    state.editingProjectNote = state.editingProjectNote?.projectKey === data.noteProject
+      ? null : { projectKey: data.noteProject, note: proj?.note || "" };
+    render();
+    byId("proj-note-input")?.focus();
+  } else if (target.id === "proj-note-cancel") {
+    state.editingProjectNote = null;
+    render();
+  } else if (target.id === "proj-note-clear" && state.editingProjectNote) {
+    const { projectKey } = state.editingProjectNote;
+    void mutate("set_project_pref", { projectKey, note: "" }).then((res) => {
+      if (res) {
+        state.editingProjectNote = null;
+        notify(tr().projectUpdated);
+        render();
+      }
+    });
   } else if (target.id === "toggle-skills-more") {
     state.skillsExpanded = !state.skillsExpanded;
     render();
@@ -943,6 +980,8 @@ byId("panel").addEventListener("input", ({ target }) => {
     render();
   } else if (target.id === "import-text") {
     state.importDraft = target.value;
+  } else if (target.id === "proj-note-input" && state.editingProjectNote) {
+    state.editingProjectNote.note = target.value;
   } else if (target.closest("#preset-form")) {
     const draft = state.draftPreset;
     if (target.name === "plugin") {
