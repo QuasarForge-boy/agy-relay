@@ -7,18 +7,18 @@
 找出 Antigravity 会话变慢的原因、按任务场景一键切换插件预设，再将工作无损接续到新会话。客户端补丁依赖容易变动的内部实现，大量规则会在你输入之前就占用上下文。AGY Relay 通过标准 MCP App 接口与官方 `agy plugin` 命令按需工作。
 
 <p align="center">
-  <img src="assets/screenshots/xray-zh.webp" alt="AGY Relay — Warm Obsidian 暖曜黑主题下的会话透视与 KV-Cache 破冰诊断" width="100%" />
+  <img src="assets/screenshots/home-zh.webp" alt="AGY Relay — 极简工作台总览：极光统一搜索、快捷场景预设、最近项目与最近访问文件" width="100%" />
 </p>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>插件自动分类紧凑卡片 &amp; 工作区场景推荐</strong><br />
-      <img src="assets/screenshots/presets-zh.webp" alt="AGY Relay — 插件按领域分组、默认收起简介的紧凑卡片、工作区场景推荐、预设导入导出与一键热开关" />
+      <strong>会话透视 &amp; KV-Cache 破冰诊断</strong><br />
+      <img src="assets/screenshots/xray-zh.webp" alt="AGY Relay — KV-Cache 命中率、上下文趋势曲线与 5 类破冰归因" />
     </td>
     <td width="50%" valign="top">
-      <strong>跨会话周报 &amp; 1200×630 脱敏战报卡导出</strong><br />
-      <img src="assets/screenshots/digest-zh.webp" alt="AGY Relay — 近 7/30 天缓存趋势周报、破冰原因占比与暖曜黑 PNG 战报卡导出" />
+      <strong>插件场景预设 &amp; 透明 Skills 技能清单</strong><br />
+      <img src="assets/screenshots/presets-zh.webp" alt="AGY Relay — 插件按领域分组、工作区场景推荐、透明 Skills 技能清单与一键热开关" />
     </td>
   </tr>
 </table>
@@ -35,13 +35,20 @@ agy plugin install https://github.com/QuasarForge-boy/agy-relay
 
 | 视图 | 可以查看的内容 |
 | --- | --- |
+| **工作台** | 顶部极光大搜索框（直搜文件/项目/技能/插件/预设）、4 行清爽功能入口、快捷场景预设卡片、2 列**最近项目**工作区与**最近访问文件**（一键复制脱敏路径） |
+| **插件与技能** | 按领域自动分类的紧凑插件开关、工作区场景推荐、社区模板库、JSON 导入导出、透明 **Skills 技能清单**（按来源/活跃/散装/重复筛选与 Token 估算）与 20K 预算体检 |
 | **会话透视** | 上下文大小、加权 KV 缓存命中率、200K / 260K / 400K 警戒线、实时增量尾读与临压缩预警，以及 5 类缓存中断归因 |
 | **耗时** | 模型等待与生成、工具执行、后台等待、最慢工具，以及上下文增长前调用的工具 |
 | **交接** | 可编辑的 Markdown，包含目标、约束、文件、命令、近期总结和可选的 Git 快照。生成时消耗 0 个 LLM Token。 |
-| **启动与预设** | 按领域自动分类且默认收起简介的紧凑插件卡片、工作区智能场景推荐、预设 JSON 导入/导出、一键热开关与 20K 预算体检 |
 | **周报** | 近 7 天 / 30 天跨会话缓存趋势、破冰原因占比、高上下文会话排行、Markdown 周报与 1200×630 脱敏战报 PNG 导出 |
 
-### v1.5.0 新功能
+### v1.6.0 新功能
+
+- **极简工作台总览 & 单行清爽顶栏**：收束多层厚重外壳为 1 行轻量标签栏，回归纯中性深石墨哑光质感；新增 **AGY Relay 工作台总览**，集成极光流光统一搜索框、4 行清晰入口、快捷场景预设、**最近项目** 2 列大卡（带推荐场景一键切换）与 **最近访问文件**（自动脱敏相对路径、已修改/新建/已读取徽标、触达次数与一键复制路径）。
+- **透明 Skills 技能清单**：在「插件与技能」页新增完整 Skills 浏览器，支持搜索与「全部 / 活跃 / 散装 / 重复」筛选，清晰展示来源与 Token 占用，绝不暴露本机用户名绝对路径。
+- **CLI `recent` 命令**：支持 `agy-relay recent [--json]` 在终端速查近期项目与最近访问文件（完整尊重暂停对话统计与单会话排除）。
+
+### v1.5.0 核心能力
 
 - **零冲突高可用 & 第三方插件全兼容**：启动审计同步兼容 `.mcp.json` 与 `mcp_config.json`（按插件自动去重）、`.agent-plugin/plugin.json` / `.claude-plugin/plugin.json` 清单及 `hooks/hooks.json`；插件开关与预设切换内置进程内 FIFO 串行锁，快速连点绝不触发 `agy plugin` 并发抢写冲突；新增 **📌 固定当前已启用** 一键保护与预设悬停变更预览，彻底打消误关常用插件的顾虑。
 - **会话统计按需可控（纯插件管理模式 + 单会话排除）**：顶栏随时点击 **统计** 开关即可暂停所有对话扫描，进入极简纯插件管理模式（**0 读取聊天日志、0 打开 SQLite**，随时一键恢复）；也可对任意单条临时或私密对话点 **不计入统计**，周报即时排除且随时可恢复。
@@ -95,6 +102,7 @@ node ./bin/agy-relay.mjs tracking off
 node ./bin/agy-relay.mjs tracking on
 node ./bin/agy-relay.mjs catalog list
 node ./bin/agy-relay.mjs catalog add frontend-studio --lang zh --apply
+node ./bin/agy-relay.mjs recent
 node ./bin/agy-relay.mjs digest --days 7 --md --lang zh
 ```
 

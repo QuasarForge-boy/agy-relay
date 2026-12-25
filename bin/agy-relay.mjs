@@ -14,12 +14,14 @@ import {
 } from "../src/core/presets.mjs";
 import { analyzeSession, listSessions } from "../src/core/sessions.mjs";
 import { auditStartup } from "../src/core/startup-diet.mjs";
+import { getWorkspaceHub } from "../src/core/activity.mjs";
 import { recommendPreset } from "../src/core/workspace-match.mjs";
 
 const usage = [
   "Usage: agy-relay <command> [options]",
   "",
   "  sessions [--limit N] [--json]",
+  "  recent [--json]",
   "  inspect [conversationId] [--json]",
   "  cache [conversationId] [--json]",
   "  latency [conversationId] [--json]",
@@ -67,7 +69,7 @@ function parseArgs([command, ...args]) {
   if (!command || command === "--help" || args.includes("--help")) return { command: "help" };
   if (command === "--version" && !args.length) return { command: "version" };
   const manage = Object.hasOwn(managementActions, command);
-  if (!sessionCommands.has(command) && !["sessions", "diet", "digest"].includes(command) && !manage) {
+  if (!sessionCommands.has(command) && !["sessions", "recent", "diet", "digest"].includes(command) && !manage) {
     throw new UsageError("Unknown command: " + command);
   }
   const options = { command, includeGit: true };
@@ -329,6 +331,16 @@ async function main() {
     result = await managePlugins(options);
     if (result.ok === false) process.exitCode = 1;
     if (!json) formatted = formatChange(result);
+  } else if (command === "recent") {
+    result = await getWorkspaceHub();
+    if (!json) formatted = result.trackingPaused ? "Session tracking is paused." : [
+      "Recent Projects",
+      table(["Project", "Sessions", "Recommended preset", "Last active"], result.recentProjects.map((p) =>
+        [p.label, p.sessionCount, p.recommendedPresetName ?? "—", p.lastActiveAt])),
+      "", "Recent Files",
+      table(["File", "Project", "Action", "Touches", "Last touched"], result.recentFiles.map((f) =>
+        [f.displayPath, f.workspaceLabel || "—", f.action, f.touches, f.lastTouchedAt])),
+    ].join("\n");
   } else if (command === "sessions") {
     result = await listSessions({ limit: options.limit });
     if (!json) formatted = table(["Conversation ID", "Title", "Modified"], result.map((session) => [

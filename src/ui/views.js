@@ -8,6 +8,173 @@ const section = (title, contents, subtitle) => `<section class="card">${heading(
 const legend = (label, color) => `<span class="legend-item"><i class="legend-mark ${color}"></i>${label}</span>`;
 const bounded = (ratio) => Math.max(0, Math.min(100, 100 * ratio));
 const meter = (ratio, color) => `<div class="meter" aria-hidden="true"><span class="${color}" data-fill="${bounded(ratio)}"></span></div>`;
+const sceneTitle = (p, lang) => lang === "zh" && p.nameZh ? p.nameZh : p.name;
+
+function fileActionBadge(action, t) {
+  if (action === "edited") return badge(t.fileEdited, "gold");
+  if (action === "created") return badge(t.fileCreated, "silver");
+  return badge(t.fileRead);
+}
+
+function hubSearchResults(state, t, query) {
+  const q = query.toLowerCase();
+  const presets = (state.presetState?.presets ?? []).filter((p) =>
+    `${p.name} ${p.nameZh || ""} ${p.id} ${(p.matchers || []).join(" ")}`.toLowerCase().includes(q)).slice(0, 4);
+  const plugins = (state.startupAudit?.plugins ?? []).filter((p) =>
+    `${p.displayName} ${p.directory} ${p.description || ""}`.toLowerCase().includes(q)).slice(0, 6);
+  const skills = (state.startupAudit?.skills ?? []).filter((s) =>
+    `${s.name} ${s.source}`.toLowerCase().includes(q)).slice(0, 6);
+  const projects = (state.workspaceHub?.recentProjects ?? []).filter((p) =>
+    `${p.label} ${(p.signals || []).join(" ")} ${p.latestSessionTitle || ""}`.toLowerCase().includes(q)).slice(0, 4);
+  const files = (state.workspaceHub?.recentFiles ?? []).filter((f) =>
+    `${f.name} ${f.displayPath} ${f.workspaceLabel || ""}`.toLowerCase().includes(q)).slice(0, 8);
+  const rows = [
+    ...presets.map((p) => `<div class="hub-res-row"><div class="hub-row-ico">${escape(p.icon)}</div><div class="hub-row-txt"><strong>${escape(sceneTitle(p, state.lang))}</strong><span>${p.plugins.length} ${t.plugins}</span></div><button type="button" class="pill-btn primary" data-apply="${escape(p.id)}">${t.apply}</button></div>`),
+    ...projects.map((p) => `<div class="hub-res-row"><div class="hub-row-ico">${icon("folder")}</div><div class="hub-row-txt"><strong>${escape(p.label)}</strong><span>${p.signals.slice(0, 3).map(escape).join(" · ") || t.hubProjectsSection}</span></div><button type="button" class="pill-btn" data-open-session="${escape(p.latestSessionId)}">${t.hubOpenBtn}</button></div>`),
+    ...files.map((f) => `<div class="hub-res-row"><div class="hub-row-ico">${icon("file")}</div><div class="hub-row-txt"><strong>${escape(f.name)}</strong><span>${escape(f.displayPath)}</span></div>${fileActionBadge(f.action, t)}<button type="button" class="pill-btn" data-copy-path="${escape(f.displayPath)}">${t.hubCopyPath}</button></div>`),
+    ...plugins.map((p) => `<div class="hub-res-row"><div class="hub-row-ico">${icon("diet")}</div><div class="hub-row-txt"><strong>${escape(p.displayName)}</strong><span>${p.enabled ? t.enabled : t.off} · ≈${count(p.estimatedTokens)} ${t.tokens}</span></div><button type="button" class="pill-btn" data-open-plugin="${escape(p.directory)}">${t.hubOpenBtn}</button></div>`),
+    ...skills.map((s) => `<div class="hub-res-row"><div class="hub-row-ico">${icon("spark")}</div><div class="hub-row-txt"><strong>${escape(s.name)}</strong><span>${escape(s.source)} · ≈${count(s.estimatedTokens)} ${t.tokens}</span></div><button type="button" class="pill-btn" data-goto-skills="${escape(s.name)}">${t.hubOpenBtn}</button></div>`),
+  ];
+  return `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubSearchResults}</h2><button type="button" class="pill-btn sm" id="clear-hub-search">${t.hubClear}</button></div>
+    ${rows.length ? `<div class="hub-list">${rows.join("")}</div>` : `<p class="hub-empty">${t.hubNoMatch}</p>`}</section>`;
+}
+
+export function homeView(state, t) {
+  const tracking = state.presetState?.trackingEnabled !== false;
+  const audit = state.startupAudit;
+  const budget = audit?.budget;
+  const plugins = audit?.plugins ?? [];
+  const enabledPlugins = plugins.filter((p) => p.enabled).length;
+  const presets = state.presetState?.presets ?? [];
+  const pins = state.presetState?.pinnedPlugins ?? [];
+  const activePresetId = state.presetState?.activePresetId;
+  const skills = audit?.skills ?? [];
+  const dupCount = audit?.duplicates?.length ?? 0;
+  const cache = state.analysis?.cache;
+  const latency = state.analysis?.latency;
+  const hub = state.workspaceHub ?? { trackingPaused: !tracking, recentFiles: [], recentProjects: [] };
+  const q = (state.hubQuery ?? "").trim();
+
+  const searchBar = `<div class="hub-search-wrap"><label class="hub-search aurora-focus">${icon("search")}
+    <input type="search" id="hub-search" placeholder="${t.hubSearch}" value="${escape(state.hubQuery || "")}" aria-label="${t.hubSearch}">
+    ${q ? `<button type="button" class="hub-clear-ico" id="clear-hub-search" aria-label="${t.hubClear}">${icon("close")}</button>` : ""}</label></div>`;
+
+  if (q) return `<div class="hub-page">${searchBar}${hubSearchResults(state, t, q)}</div>`;
+
+  const rec = state.workspaceRec;
+  const recPreset = rec?.recommendedPresetId && !rec.alreadyActive
+    ? presets.find((p) => p.id === rec.recommendedPresetId) : null;
+  const dietSub = budget
+    ? `${t.budgetShort} ${fixed(budget.budgetPct)}% · ${enabledPlugins}/${plugins.length} ${t.enabled} · ${presets.length} ${t.scenes}${recPreset ? ` · ${t.recSuggest} ${sceneTitle(recPreset, state.lang)}` : ""}`
+    : t.dietIntro;
+  const skillsSub = budget
+    ? `${count(budget.activeSkills)} / ${count(budget.totalSkills)} ${t.skills} · ${dupCount ? `${dupCount} ${t.duplicate}` : t.noDuplicates}`
+    : t.skillsIntro;
+  const xraySub = !tracking ? t.trackPausedTitle
+    : cache ? `${compact(cache.latestContextTokens)} / ${compact(cache.watermarks.maxWindow)} · ${t.cacheHit} ${percent(cache.overallCacheHitRate)} · ${count(cache.coldBreakCount)} ${t.coldBreaks}`
+    : t.noSessions;
+  const handoffSub = !tracking ? t.trackPausedTitle
+    : latency ? `${t.activeTime} ${seconds(latency.totals.activeSec)} · ${t.zero} · 1200×630 PNG`
+    : t.handoffIntro;
+
+  const openList = `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubOpenSection}</h2></div>
+    <div class="hub-list">
+      <div class="hub-row"><div class="hub-row-ico">${icon("diet")}</div><div class="hub-row-txt"><strong>${t.hubEntryDiet}</strong><span>${escape(dietSub)}</span></div><button type="button" class="pill-btn" data-tab="diet">${t.hubOpenBtn}</button></div>
+      <div class="hub-row"><div class="hub-row-ico">${icon("spark")}</div><div class="hub-row-txt"><strong>${t.hubEntrySkills}</strong><span>${escape(skillsSub)}</span></div><button type="button" class="pill-btn" data-goto-skills="1">${t.hubOpenBtn}</button></div>
+      <div class="hub-row"><div class="hub-row-ico">${icon("xray")}</div><div class="hub-row-txt"><strong>${t.hubEntryXray}</strong><span>${escape(xraySub)}</span></div><button type="button" class="pill-btn" data-tab="xray">${t.hubOpenBtn}</button></div>
+      <div class="hub-row"><div class="hub-row-ico">${icon("handoff")}</div><div class="hub-row-txt"><strong>${t.hubEntryHandoff}</strong><span>${escape(handoffSub)}</span></div><button type="button" class="pill-btn" data-tab="handoff">${t.hubOpenBtn}</button></div>
+    </div></section>`;
+
+  const quickScenes = presets.length ? `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubScenesSection}</h2>
+      <button type="button" class="pill-btn sm" data-tab="diet">${t.templates} →</button></div>
+    <div class="hub-scene-grid">${presets.slice(0, 4).map((p) => {
+      const id = escape(p.id);
+      const active = p.id === activePresetId && plugins.every((pl) => pl.enabled === (pins.includes(pl.directory) || p.plugins.includes(pl.directory)));
+      const targetSet = new Set([...p.plugins, ...pins, "agy-relay"]);
+      const willOn = plugins.filter((pl) => !pl.enabled && targetSet.has(pl.directory)).length;
+      const willOff = plugins.filter((pl) => pl.enabled && !targetSet.has(pl.directory)).length;
+      return `<article class="hub-scene-card${active ? " is-active aurora-edge" : ""}">
+        <div class="hub-sc-top"><span class="hub-sc-emo">${escape(p.icon)}</span>${active ? badge(t.active, "gold") : ""}</div>
+        <div class="hub-sc-name">${escape(sceneTitle(p, state.lang))}</div>
+        <div class="hub-sc-meta">${p.plugins.length} ${t.plugins}</div>
+        <button type="button" class="pill-btn ${active ? "" : "apply"}" data-apply="${id}" title="${escape(`+${willOn} / −${willOff} · ${t.applyTip}`)}">${active ? t.active : t.apply}</button>
+      </article>`;
+    }).join("")}</div>
+    ${state.presetState?.lastSnapshot ? `<div class="hub-undo-bar"><span>${escape(state.presetState.lastSnapshot.presetName || "")}</span><button type="button" class="pill-btn sm" id="undo-preset">↶ ${t.undo}</button></div>` : ""}
+  </section>` : "";
+
+  const projectsBlock = !tracking
+    ? `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubProjectsSection}</h2></div>
+        <div class="hub-paused-strip"><span>${icon("eyeOff")} ${t.trackPausedHelp}</span><button type="button" class="pill-btn primary sm" id="enable-tracking">${t.enableTracking}</button></div></section>`
+    : `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubProjectsSection}</h2></div>
+      ${hub.recentProjects?.length ? `<div class="hub-card-grid">${hub.recentProjects.slice(0, 4).map((proj) => {
+        const recP = proj.recommendedPresetId ? presets.find((p) => p.id === proj.recommendedPresetId) : null;
+        const meta = [...(proj.signals || []).slice(0, 3), `${proj.sessionCount} ${t.hubSessionsCount}`].join(" · ");
+        return `<article class="hub-proj-card">
+          <button type="button" class="hub-proj-hit" data-open-session="${escape(proj.latestSessionId)}">
+            <div class="hub-proj-visual">${icon("folder")}</div>
+            <div class="hub-proj-title">${escape(proj.label)}</div>
+            <div class="hub-proj-sub">${escape(meta)}</div>
+          </button>
+          ${recP && !proj.alreadyActive ? `<button type="button" class="hub-proj-preset" data-apply="${escape(recP.id)}" title="${t.recSwitch}">${escape(recP.icon)} ${escape(sceneTitle(recP, state.lang))}</button>` : ""}
+        </article>`;
+      }).join("")}</div>` : `<p class="hub-empty">${t.hubNoProjects}</p>`}</section>`;
+
+  const rankedFiles = [...(hub.recentFiles ?? [])].sort((a, b) =>
+    ((b.action === "edited" ? 2 : b.action === "created" ? 1 : 0) - (a.action === "edited" ? 2 : a.action === "created" ? 1 : 0)));
+  const filesBlock = !tracking ? "" : `<section class="hub-section"><div class="hub-sec-head"><h2>${t.hubFilesSection}</h2>
+      ${rankedFiles.length ? `<span class="hub-sec-count">${rankedFiles.length}</span>` : ""}</div>
+    ${rankedFiles.length ? `<div class="hub-file-list">${rankedFiles.slice(0, 10).map((f) => `<div class="hub-file-row">
+      <div class="hub-file-ico">${icon("file")}</div>
+      <button type="button" class="hub-file-main" data-copy-path="${escape(f.displayPath)}" title="${t.hubCopyPath}">
+        <strong>${escape(f.name)}</strong><span>${escape(f.displayPath)}${f.workspaceLabel ? ` · ${escape(f.workspaceLabel)}` : ""}</span>
+      </button>
+      <div class="hub-file-meta">${fileActionBadge(f.action, t)}<span class="hub-touches">×${f.touches}</span>
+        <button type="button" class="hub-ico-act" data-copy-path="${escape(f.displayPath)}" title="${t.hubCopyPath}" aria-label="${t.hubCopyPath}">${icon("copy")}</button>
+        ${f.conversationId ? `<button type="button" class="hub-ico-act" data-open-session="${escape(f.conversationId)}" title="${t.digestInspect}" aria-label="${t.digestInspect}">${icon("xray")}</button>` : ""}
+      </div></div>`).join("")}</div>` : `<p class="hub-empty">${t.hubNoFiles}</p>`}</section>`;
+
+  return `<div class="hub-page">${searchBar}${openList}${quickScenes}${projectsBlock}${filesBlock}</div>`;
+}
+
+function skillsInventoryView(state, t) {
+  const all = state.startupAudit?.skills ?? [];
+  if (!all.length) return "";
+  const filter = state.skillFilter ?? "all";
+  const query = (state.skillQuery ?? "").trim().toLowerCase();
+  const activeCount = all.filter((s) => s.active).length;
+  const looseCount = all.filter((s) => s.loose).length;
+  const dupCount = all.filter((s) => s.duplicate).length;
+  const filtered = all.filter((s) => {
+    if (filter === "active" && !s.active) return false;
+    if (filter === "loose" && !s.loose) return false;
+    if (filter === "dup" && !s.duplicate) return false;
+    if (query && !`${s.name} ${s.source}`.toLowerCase().includes(query)) return false;
+    return true;
+  });
+  const showAll = state.skillsExpanded === true || Boolean(query);
+  const visible = showAll ? filtered : filtered.slice(0, 24);
+  const chip = (key, label, num) => `<button type="button" class="chip" data-sfilter="${key}" aria-pressed="${filter === key}">${label}<em>${num}</em></button>`;
+  return `<section id="skills-panel" class="skills-panel">
+    <div class="block-title"><h2>${t.skillsTitle}</h2>${badge(`${activeCount} / ${all.length} ${t.skillFilterActive}`, "silver")}</div>
+    <div class="plugin-toolbar">
+      <div class="plugin-search-row">
+        <label class="search-wrap">${icon("search")}<input type="search" id="skill-search" placeholder="${t.skillSearch}" value="${escape(state.skillQuery || "")}" aria-label="${t.skillSearch}"></label>
+      </div>
+      <div class="chip-bar" role="group">
+        ${chip("all", t.skillFilterAll, all.length)}
+        ${chip("active", t.skillFilterActive, activeCount)}
+        ${looseCount ? chip("loose", t.skillFilterLoose, looseCount) : ""}
+        ${dupCount ? chip("dup", t.skillFilterDup, dupCount) : ""}
+      </div>
+    </div>
+    ${visible.length ? `<div class="skill-grid">${visible.map((s) => `<div class="skill-row${s.active ? " is-on" : ""}">
+      <div class="skill-main"><i class="cat-dot${s.active ? " on" : ""}"></i><strong title="${escape(s.name)}">${escape(s.name)}</strong><code>${escape(s.source)}</code></div>
+      <div class="skill-meta">${s.duplicate ? badge(t.skillFilterDup, "red") : ""}${s.loose ? badge(t.skillFilterLoose) : ""}${badge(`≈${count(s.estimatedTokens)} ${t.tokens}`, s.active ? "gold" : "neutral")}</div>
+    </div>`).join("")}</div>` : empty(t.noMatchSkills)}
+    ${!query && filtered.length > 24 ? `<div class="skill-more-bar"><button type="button" class="pill-btn sm" id="toggle-skills-more">${showAll ? t.skillLess : `${t.skillMore} (${filtered.length})`}</button></div>` : ""}
+  </section>`;
+}
 
 export function healthBadge(cache, t) {
   const color = { healthy: "silver", warn: "gold", critical: "red" }[cache.health];
@@ -192,6 +359,8 @@ export function dietView(state, t) {
     <div class="budget-metrics">${metrics.map(([label, value]) => `<div><small>${label}</small><strong>${value}</strong></div>`).join("")}</div>
   </section>
   ${scenesView(state, t)}
+  ${skillsInventoryView(state, t)}
+  <div class="block-title"><h2>${t.diagnostics}</h2></div>
   <div class="split diet-grid">
     ${riskGroup(t.nameRisks, t.nameIntro, mcpNameRisks, t.noNameRisks, (risk) => riskCard(risk, t))}
     ${riskGroup(t.duplicate, t.duplicateIntro, duplicates, t.noDuplicates, (item) => `<article class="risk-item">

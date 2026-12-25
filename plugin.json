@@ -1,7 +1,7 @@
 {
   "name": "agy-relay",
   "displayName": "AGY Relay",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Zero-patch KV-Cache X-Ray, live pre-compaction alerts, 3-layer latency waterfall, categorized plugin switcher with workspace-aware scene presets, multi-day digest cards, and 0-LLM handoff for Google Antigravity.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

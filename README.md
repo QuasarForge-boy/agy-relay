@@ -7,18 +7,18 @@
 Find out why an Antigravity session is slowing down, switch plugin scenes in one click, and carry work cleanly into a fresh chat. Fragile client patchers depend on private internals, and rule-heavy plugins spend context before you type. AGY Relay uses the standard MCP App interface and official `agy plugin` controls on demand.
 
 <p align="center">
-  <img src="assets/screenshots/xray-en.webp" alt="AGY Relay — Session X-Ray and KV-Cache cold-break diagnostics in Warm Obsidian theme" width="100%" />
+  <img src="assets/screenshots/home-en.webp" alt="AGY Relay — Minimal Overview Hub with unified search, quick scene presets, recent projects, and recent files" width="100%" />
 </p>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>Categorized Plugins &amp; Workspace Scene Presets</strong><br />
-      <img src="assets/screenshots/presets-en.webp" alt="AGY Relay — Categorized compact plugin cards, workspace scene suggestion, JSON export/import, and 1-click plugin switches" />
+      <strong>Session X-Ray &amp; KV-Cache Break Diagnostics</strong><br />
+      <img src="assets/screenshots/xray-en.webp" alt="AGY Relay — KV-Cache hit rate, context timeline, and 5-cause cold-break attribution" />
     </td>
     <td width="50%" valign="top">
-      <strong>Multi-Day Digest &amp; 1200×630 Share Card Export</strong><br />
-      <img src="assets/screenshots/digest-en.webp" alt="AGY Relay — 7d/30d cache trend digest, cold-break cause share, and sanitized PNG report card export" />
+      <strong>Plugins, Scene Presets &amp; Transparent Skills Inventory</strong><br />
+      <img src="assets/screenshots/presets-en.webp" alt="AGY Relay — Categorized compact plugin cards, workspace scene suggestion, skills inventory, and 1-click plugin switches" />
     </td>
   </tr>
 </table>
@@ -35,13 +35,20 @@ Open **AGY Relay** in the side pane or global panel. You can also ask Antigravit
 
 | View | What you can inspect |
 | --- | --- |
+| **Overview** | Unified aurora search across files, projects, skills, plugins, and presets; 4 clean entry points; quick scene preset cards; 2-column recent projects; and recent file touches with 1-click path copy |
+| **Plugins & Skills** | Categorized compact plugin cards, workspace scene recommendations, curated templates, JSON export/import, 1-click switches, transparent **Skills inventory** (search, source, token cost, duplicate flags), and 20K budget diagnostics |
 | **X-Ray** | Context size, session-weighted KV-cache hit rate, 200K / 260K / 400K guide lines, live tail watch with pre-compaction alerts, and cold-break attribution |
 | **Latency** | Model wait and generation, tool execution, background wait, slow tools, and the preceding tools associated with context growth |
 | **Handoff** | Editable Markdown with goals, constraints, files, commands, recent summaries, and an optional Git snapshot. Generation uses zero LLM tokens. |
-| **Diet & Presets** | Categorized compact plugin cards (descriptions collapsed by default), workspace-aware scene recommendations, JSON preset export/import, one-click switches, and 20K budget diagnostics |
 | **Digest** | 7-day / 30-day session trends, cold-break cause share, top sessions by context, Markdown export, and sanitized 1200×630 PNG report cards |
 
-### New in v1.5.0
+### New in v1.6.0
+
+- **Minimal Overview Hub & Single-Row Tab Shell**: Replaced heavy multi-bar chrome with a clean single-row tab bar and matte graphite landing hub — unified aurora-glow omnibar search, 4 crisp entry rows, quick scene preset cards, **Recent Projects** 2-column workspace cards with 1-click preset matching, and **Recent Files** (sanitized relative paths, edit/create/read badges, touch count, 1-click copy).
+- **Transparent Skills Inventory**: Browse and search every loaded skill in **Plugins & Skills** with active/loose/duplicate filter chips, source attribution, and estimated token cost—zero local user home paths exposed.
+- **CLI `recent` Command**: Run `agy-relay recent [--json]` to inspect recent project workspaces and file touches from your terminal (honors paused tracking and ignored sessions).
+
+### Included in v1.5.0
 
 - **Zero-Conflict Reliability & Third-Party Plugin Compatibility**: Audits modern `.mcp.json` alongside `mcp_config.json` (deduplicated per plugin), `.agent-plugin/plugin.json` & `.claude-plugin/plugin.json` manifests, and `hooks/hooks.json`. All plugin toggles and preset transitions run through an in-process FIFO lock so rapid clicks never race `agy plugin`. Added **Pin enabled** one-click protection and hover change previews so new users never accidentally disable everyday plugins.
 - **Opt-In Session Tracking & Per-Session Exclusion**: Click **Track** in the command bar anytime to pause session stats and switch to pure plugin-only mode (**zero** transcript or SQLite reads until re-enabled). Exclude individual temporary/private conversations from Digest rollups with one click and restore anytime.
@@ -95,6 +102,7 @@ node ./bin/agy-relay.mjs tracking off
 node ./bin/agy-relay.mjs tracking on
 node ./bin/agy-relay.mjs catalog list
 node ./bin/agy-relay.mjs catalog add frontend-studio --apply
+node ./bin/agy-relay.mjs recent
 node ./bin/agy-relay.mjs digest --days 7 --md --lang en
 ```
 

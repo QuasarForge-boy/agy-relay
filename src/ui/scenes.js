@@ -254,7 +254,7 @@ export function scenesView(state, t) {
     ${toolbar}
     ${pluginList}
     ${pending ? `<div class="pending" role="status">${t.working}</div>` : ""}
-  </fieldset><div class="block-title"><h2>${t.diagnostics}</h2></div>`;
+  </fieldset>`;
 }
 
 export function presetDraft(state, id) {

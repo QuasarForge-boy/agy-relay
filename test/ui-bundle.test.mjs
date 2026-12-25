@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 import { demoRpc, getDemoBundle } from "../src/core/demo-data.mjs";
 import { copy } from "../src/ui/copy.js";
 import { buildShareCardSvg, digestMarkdown, digestView } from "../src/ui/digest.js";
-import { dietView, latencyView, xrayView } from "../src/ui/views.js";
+import { dietView, homeView, latencyView, xrayView } from "../src/ui/views.js";
 import { presetDraft, recBanner } from "../src/ui/scenes.js";
 
 const files = ["dist/app.html", "docs/index.html"];
@@ -16,7 +16,7 @@ const hash = (text) => `'sha256-${createHash("sha256").update(text).digest("base
 for (const file of files) {
   test(`${file} is a complete, self-contained MCP App document`, () => {
     const bytes = readFileSync(new URL(`../${file}`, import.meta.url));
-    assert.ok(bytes.length <= 265_000, `${file} takes ${bytes.length} bytes`);
+    assert.ok(bytes.length <= 285_000, `${file} takes ${bytes.length} bytes`);
     const html = bytes.toString("utf8").replace(/\r\n?/g, "\n");
     assert.match(html, /^<!doctype html>\s*<html\b[^>]*>\s*<head>[^]*<\/head>\s*<body>[^]*<\/body>\s*<\/html>\s*$/i);
     assert.match(html, /<title>AGY Relay<\/title>/);
@@ -33,8 +33,8 @@ for (const file of files) {
     assert.ok(csp && css && encoded && loader, "Missing CSP, inline stylesheet, SDK payload, or loader");
     assert.doesNotMatch(css, /@import\b|url\(\s*['"]?(?:https?:)?\/\//i);
     assert.doesNotMatch(html, /<(?:img|iframe|source|link)\b[^>]*(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
-    for (const token of ["#0d0f12", "#111317", "#14171c", "#f0a43b", "#ffe0a3", "#7dd3fc", "#ea5455",
-      ".ide-root", ".titlebar", ".activity-bar", ".tab-bar", ".breadcrumb", ".statusbar",
+    for (const token of ["#111111", "#141414", "#181818", "#f0a43b", "#ffe0a3", "#7dd3fc", "#ea5455",
+      ".shell-root", ".topbar", ".top-tabs", ".hub-page", ".hub-search", ".hub-card-grid", ".statusbar",
       ".aurora-focus", ".aurora-edge", ".sparkline", ".ruler", ".metrics", ".tbl-scroll"]) {
       assert.ok(css.includes(token), `Missing visual token ${token}`);
     }
@@ -45,9 +45,10 @@ for (const file of files) {
     assert.doesNotThrow(() => new Script(sdkBundle));
     for (const key of ["copy-id", "prev-session", "next-session", "live-toggle", "tracking-toggle", "toggle_plugin",
       "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset", "match_workspace",
-      "poll_session_delta", "get_digest", "export_presets", "import_presets", "get_catalog", "install_catalog_preset",
-      "set_session_tracking", "set_session_ignored", "pin_enabled_plugins", "preset-form", "undo-preset",
-      "data-toggle", "plugin-search", "export-card", "toggle-catalog", "data-relay-apply", "pin-enabled", "fx-toggle"]) {
+      "get_workspace_hub", "poll_session_delta", "get_digest", "export_presets", "import_presets", "get_catalog",
+      "install_catalog_preset", "set_session_tracking", "set_session_ignored", "pin_enabled_plugins", "preset-form",
+      "undo-preset", "data-toggle", "plugin-search", "hub-search", "skill-search", "export-card", "toggle-catalog",
+      "data-relay-apply", "pin-enabled", "fx-toggle"]) {
       assert.ok(sdkBundle.includes(key), `Missing control or RPC ${key}`);
     }
     for (const signature of ["ui/initialize", "ui/notifications/initialized", "ui/notifications/tool-result", "ui/message", "getHostCapabilities", "callServerTool", "relay_rpc"]) {
@@ -186,4 +187,27 @@ test("v1.5 UI renders opt-in tracking pause, per-session ignore, pin-enabled con
   assert.match(pausedHtml, /id="enable-tracking"/);
   assert.match(pausedHtml, /id="goto-diet"/);
   assert.match(pausedHtml, /已暂停对话统计/);
+});
+
+test("v1.6 UI renders minimal AGY Relay overview hub, recent projects, recent files and skills inventory", () => {
+  const bundle = getDemoBundle();
+  const state = {
+    ...bundle, analysis: bundle.activeAnalysis, lang: "zh", catalog: demoRpc(bundle, "get_catalog"),
+    workspaceHub: bundle.workspaceHub, hubQuery: "", skillFilter: "all", skillQuery: "", skillsExpanded: false,
+    pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
+  };
+  const hubHtml = homeView(state, copy.zh);
+  assert.match(hubHtml, /id="hub-search"/);
+  assert.match(hubHtml, /video-studio/);
+  assert.match(hubHtml, /data-copy-path=/);
+  assert.match(hubHtml, /剪视频工作台/);
+  state.hubQuery = "dashboard";
+  const searchHtml = homeView(state, copy.zh);
+  assert.match(searchHtml, /搜索结果/);
+  assert.match(searchHtml, /dashboard-build-regression\.test\.ts/);
+
+  const dietHtml = dietView(state, copy.zh);
+  assert.match(dietHtml, /id="skills-panel"/);
+  assert.match(dietHtml, /id="skill-search"/);
+  assert.match(dietHtml, /workspace-review/);
 });

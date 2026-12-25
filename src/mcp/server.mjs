@@ -18,6 +18,7 @@ import {
 import { shareableText } from "../core/redaction.mjs";
 import { analyzeSession, listSessions, sessionWorkspaceUris } from "../core/sessions.mjs";
 import { auditStartup } from "../core/startup-diet.mjs";
+import { getWorkspaceHub } from "../core/activity.mjs";
 import { parseWorkspacePath, recommendPreset, workspaceBasename } from "../core/workspace-match.mjs";
 
 const rootDir = fileURLToPath(new URL("../../", import.meta.url));
@@ -27,7 +28,7 @@ const tabs = ["xray", "latency", "handoff", "diet", "digest"];
 const languages = ["en", "zh"];
 const rpcMethods = ["list_sessions", "analyze_session", "generate_handoff", "audit_startup", "get_demo_bundle",
   "toggle_plugin", "get_presets", "save_preset", "delete_preset", "toggle_pin", "apply_preset", "undo_preset",
-  "match_workspace", "poll_session_delta", "get_digest", "export_presets", "import_presets",
+  "match_workspace", "get_workspace_hub", "poll_session_delta", "get_digest", "export_presets", "import_presets",
   "get_catalog", "install_catalog_preset", "set_session_tracking", "set_session_ignored", "pin_enabled_plugins"];
 const resource = {
   uri: "ui://agy-relay/app.html",
@@ -187,6 +188,15 @@ export function createRelayMcpRuntime({ paths, appHtml, runner } = {}) {
       }
       case "analyze_session":
         return publicAnalysis(await analyzeSession(conversationId(params.conversationId), { paths }));
+      case "get_workspace_hub": {
+        only(params, ["limitSessions", "limitFiles", "limitProjects"]);
+        for (const [key, value] of Object.entries(params)) {
+          if (!Number.isSafeInteger(value) || value < 1 || value > 50) {
+            throw new RpcError(-32602, key + " must be an integer from 1 to 50");
+          }
+        }
+        return await getWorkspaceHub({ paths, ...params });
+      }
       case "match_workspace": {
         only(params, ["conversationId", "workspacePaths"]);
         let { workspacePaths } = params;

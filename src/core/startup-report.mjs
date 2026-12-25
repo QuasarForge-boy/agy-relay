@@ -1,4 +1,4 @@
-import { redactSecretsText } from "./redaction.mjs";
+import { redactSecretsText, shareableText } from "./redaction.mjs";
 
 const tokenBudget = 20000;
 const severityOrder = { high: 0, medium: 1, low: 2 };
@@ -156,10 +156,17 @@ export function buildStartupReport({ plugins, skills, servers }) {
     totalSchemaBytes: activeMcps.reduce((sum, server) => sum + server.schemaBytes, 0),
   };
   const duplicates = duplicateSkills(skills);
+  const duplicateNames = new Set(duplicates.map(({ name }) => name));
   const mcpNameRisks = mcpRisks(servers);
   const looseClusters = looseSkillClusters(skills);
   return {
     budget,
+    skills: skills.map((skill) => ({
+      name: shareableText(skill.name), source: shareableText(skill.source),
+      active: Boolean(skill.active), loose: Boolean(skill.loose),
+      estimatedTokens: Math.ceil((skill.descriptionChars || 0) / 4),
+      duplicate: duplicateNames.has(safe(skill.name)),
+    })).sort((a, b) => b.active - a.active || b.estimatedTokens - a.estimatedTokens || a.name.localeCompare(b.name)),
     plugins: plugins.map(({ directory, name, displayName, description, enabled, skillCount, subagentCount, ruleCount, hookCount }) => ({
       directory: safe(directory), name: safe(name), enabled, skillCount, subagentCount, ruleCount, hookCount,
       displayName: safe(displayName || name), description: safe(description || ""),

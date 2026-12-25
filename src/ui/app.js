@@ -7,24 +7,27 @@ import { getDemoBundle, demoRpc } from "../core/demo-data.mjs";
 import { mountChart } from "./chart.js";
 import { copy } from "./copy.js";
 import { button, compact, count, escape, icon, percent, seconds } from "./elements.js";
-import { dietView, handoffView, healthBadge, latencyView, pausedTrackingView, xrayView } from "./views.js";
+import { dietView, handoffView, healthBadge, homeView, latencyView, pausedTrackingView, xrayView } from "./views.js";
 
 const query = new URLSearchParams(window.location.search);
 const demo = window.__AGY_RELAY_DEFAULT_DEMO__ === true || query.get("demo") === "1" || window.parent === window;
 const knownLang = (lang) => Object.hasOwn(copy, lang);
-const tabs = ["xray", "latency", "handoff", "diet", "digest"];
+const tabs = ["home", "diet", "xray", "latency", "handoff", "digest"];
+const sessionTabs = new Set(["xray", "latency", "handoff"]);
 const root = document.documentElement;
 const byId = (id) => document.getElementById(id);
 const queryLang = query.get("lang");
+const queryTab = query.get("tab");
 const lang = knownLang(queryLang) ? queryLang : /^zh(?:-|$)/i.test(navigator.language) ? "zh" : "en";
 const state = {
   presetState: null, draftPreset: null, pending: "", confirmDelete: null, feedback: null,
   catalog: null, catalogOpen: null, relayBanner: "",
-  workspaceRec: null, dismissedRec: "", importOpen: false, importDraft: "",
+  workspaceRec: null, workspaceHub: null, dismissedRec: "", importOpen: false, importDraft: "",
+  hubQuery: "", skillFilter: "all", skillQuery: "", skillsExpanded: false,
   pluginFilter: "all", pluginQuery: "", pluginGrouped: true, pluginShowDesc: false, expandedPlugins: new Set(),
   live: false, liveCursor: null, dismissedAlert: "",
   digest: null, digestDays: 7, digestLoading: false,
-  lang, tab: "xray", sessions: [], sessionId: "", analysis: null, startupAudit: null,
+  lang, tab: tabs.includes(queryTab) ? queryTab : "home", sessions: [], sessionId: "", analysis: null, startupAudit: null,
   loading: !demo, error: "", handoff: null, draft: "", handoffLoading: false, handoffError: "", launching: false,
   handoffOptions: { maxChars: 14000, includeGit: true, redactSecrets: true, lang },
 };
@@ -68,75 +71,49 @@ function setLanguage(next) {
   if (!outputLang && (!state.handoff || state.draft === state.handoff.markdown)) state.handoffOptions.lang = next;
 }
 
-function header(t) {
+function topBrand() {
+  return `<button type="button" class="brand-btn" data-tab="home" title="AGY Relay"><span class="brand-mark">${icon("relay")}</span><span class="brand-name">AGY Relay</span></button>`;
+}
+
+function topActions(t) {
+  const tracking = isTracking();
+  return `<button type="button" class="top-ico-btn${tracking ? " on" : ""}" id="tracking-toggle" aria-pressed="${tracking}" title="${tracking ? t.trackOn : t.trackOff}" aria-label="${t.track}" ${state.pending ? "disabled" : ""}>${icon(tracking ? "eye" : "eyeOff")}</button>
+    <button type="button" class="top-ico-btn" id="refresh" title="${t.refresh}" aria-label="${t.refresh}" ${state.loading || state.pending ? "disabled" : ""}>${icon("refresh")}</button>
+    <div class="languages" role="group" aria-label="${t.language}">
+      <button type="button" id="lang-en" data-lang="en" lang="en" aria-pressed="${state.lang === "en"}">EN</button>
+      <button type="button" id="lang-zh" data-lang="zh" lang="zh-CN" aria-pressed="${state.lang === "zh"}">中文</button>
+    </div>
+    ${demo ? `<button type="button" id="theme" class="top-ico-btn" aria-label="${t.theme}" title="${t.theme}">${icon(root.dataset.theme === "dark" ? "sun" : "moon")}</button>` : ""}`;
+}
+
+function sessionSubbar(t) {
   const tracking = isTracking();
   const sessions = !tracking ? [] : state.sessions.some(({ conversationId }) => conversationId === state.sessionId) || !state.analysis
     ? state.sessions : [state.analysis.session, ...state.sessions];
   const index = sessions.findIndex((s) => s.conversationId === state.sessionId);
-  return `<div class="tb-left">
-      <div class="brand"><span class="brand-mark">${icon("relay")}</span><span>AGY RELAY</span></div>
-      <span class="mode-pill"><i></i>${demo ? "DEMO" : "LOCAL"}</span>
-    </div>
-    <div class="tb-center">
+  const id = state.sessionId;
+  const shortId = id.length > 16 ? id.slice(0, 8) + "…" + id.slice(-5) : id;
+  const ignored = isIgnored(id);
+  const { cache } = state.analysis ?? {};
+  return `<div class="sub-left">
       <div class="cmd-bar aurora-focus">
         <label class="session-field" for="session"><span>${t.session}</span>
           <span class="select-wrap"><select id="session" ${tracking && sessions.length ? "" : "disabled"}>
             ${!tracking ? `<option>${t.trackPausedTitle}</option>` : sessions.length ? sessions.map((session) => {
-              const id = session.conversationId;
-              const label = demo ? (id === "demo-heavy" ? t.heavy : t.lean) : session.title || id;
-              return `<option value="${escape(id)}" ${state.sessionId === id ? "selected" : ""}>${escape(label)}</option>`;
+              const sid = session.conversationId;
+              const label = demo ? (sid === "demo-heavy" ? t.heavy : t.lean) : session.title || sid;
+              return `<option value="${escape(sid)}" ${state.sessionId === sid ? "selected" : ""}>${escape(label)}</option>`;
             }).join("") : `<option>${state.loading ? t.loading : t.noSessions}</option>`}
           </select>${icon("chevron")}</span></label>
         <button type="button" class="button icon-button" id="prev-session" title="${t.previous}" aria-label="${t.previous}" ${!tracking || index <= 0 ? "disabled" : ""}>↑</button>
         <button type="button" class="button icon-button" id="next-session" title="${t.next}" aria-label="${t.next}" ${!tracking || index < 0 || index >= sessions.length - 1 ? "disabled" : ""}>↓</button>
-        <button type="button" class="button track-btn" id="tracking-toggle" aria-pressed="${tracking}" title="${tracking ? t.trackOn : t.trackOff}" ${state.pending ? "disabled" : ""}>${icon(tracking ? "eye" : "eyeOff")}<span>${t.track}</span></button>
-        <button type="button" class="button live-btn" id="live-toggle" aria-pressed="${state.live}" title="${state.live ? t.liveOn : t.liveOff}" ${tracking && state.sessionId ? "" : "disabled"}><i></i><span>${t.live}</span></button>
-        ${button("refresh", t.refresh, "refresh", state.loading || state.pending ? "disabled" : "", "sm")}
+        <button type="button" class="button live-btn" id="live-toggle" aria-pressed="${state.live}" title="${state.live ? t.liveOn : t.liveOff}" ${tracking && id ? "" : "disabled"}><i></i><span>${t.live}</span></button>
       </div>
     </div>
-    <div class="tb-right">
-      <div class="languages" role="group" aria-label="${t.language}">
-        <button type="button" id="lang-en" data-lang="en" lang="en" aria-pressed="${state.lang === "en"}">EN</button>
-        <button type="button" id="lang-zh" data-lang="zh" lang="zh-CN" aria-pressed="${state.lang === "zh"}">中文</button>
-      </div>
-      ${demo ? `<button type="button" id="theme" class="button icon-button" aria-label="${t.theme}" title="${t.theme}">${icon(root.dataset.theme === "dark" ? "sun" : "moon")}</button>` : ""}
-    </div>`;
-}
-
-function activityBar(t) {
-  const breaks = isTracking() ? (state.analysis?.cache?.coldBreakCount || 0) : 0;
-  const activePlugins = state.startupAudit?.plugins?.filter((p) => p.enabled).length ?? 0;
-  const badgeFor = (tab) => {
-    if (tab === "xray" && breaks) return `<span class="act-badge err">${breaks}</span>`;
-    if (tab === "diet" && activePlugins) return `<span class="act-badge">${activePlugins}</span>`;
-    return "";
-  };
-  return `<div class="act-group">${tabs.map((tab) =>
-    `<button type="button" class="act-btn" data-tab="${tab}" aria-selected="${state.tab === tab}" title="${t[tab]}" aria-label="${t[tab]}">${icon(tab)}${badgeFor(tab)}</button>`).join("")}</div>`;
-}
-
-function sessionBreadcrumb(t) {
-  if (!isTracking()) {
-    return `<div class="bc-left"><span class="bc-paused">${icon("eyeOff")} ${t.trackPausedTitle}</span></div>
-      <div class="bc-right"><button type="button" id="enable-tracking-bc" class="bc-action">${t.enableTracking}</button></div>`;
-  }
-  const { session, cache, latency } = state.analysis ?? {};
-  const sessions = state.sessions;
-  const index = sessions.findIndex((s) => s.conversationId === state.sessionId);
-  const title = demo && session && state.lang === "zh" ? (index === 0 ? t.heavy : t.lean) : session?.title;
-  const id = state.sessionId;
-  if (!session) return `<div class="bc-left"><span>${state.loading ? t.loading : t.noSessions}</span></div>`;
-  const shortId = id.length > 16 ? id.slice(0, 8) + "…" + id.slice(-5) : id;
-  const ws = state.analysis.workspaceLabel ? `<span>${escape(state.analysis.workspaceLabel)}</span><span class="bc-sep">/</span>` : "";
-  const ignored = isIgnored(id);
-  return `<div class="bc-left">${ws}<span class="bc-title" title="${escape(title)}">${escape(title || id)}</span><span class="bc-sep">·</span>
-      <button type="button" id="copy-id" title="${escape(id)}" aria-label="${t.copyId}"><code>${escape(shortId)}</code>${icon("copy")}</button>
-      <button type="button" id="toggle-ignore-session" class="bc-action${ignored ? " is-ignored" : ""}" aria-pressed="${ignored}" title="${ignored ? t.unignoreSession : t.ignoreSession}">${icon(ignored ? "eye" : "eyeOff")}<span>${ignored ? t.unignoreSession : t.ignoreSession}</span></button></div>
-    <div class="bc-right">
-      <span class="bc-stat">${t.model} <b>${escape(cache.timeline.at(-1)?.model || t.unknown)}</b></span>
-      <span class="bc-stat">${t.context} <b>${compact(cache.latestContextTokens)}</b></span>
-      <span class="bc-stat">${t.cacheHit} <b>${percent(cache.overallCacheHitRate)}</b></span>
-      <span class="bc-stat">${t.activeTime} <b>${seconds(latency.totals.activeSec)}</b></span>
+    <div class="sub-right">
+      ${id ? `<button type="button" id="copy-id" title="${escape(id)}" aria-label="${t.copyId}"><code>${escape(shortId)}</code>${icon("copy")}</button>
+        <button type="button" id="toggle-ignore-session" class="bc-action${ignored ? " is-ignored" : ""}" aria-pressed="${ignored}" title="${ignored ? t.unignoreSession : t.ignoreSession}">${icon(ignored ? "eye" : "eyeOff")}<span>${ignored ? t.unignoreSession : t.ignoreSession}</span></button>` : ""}
+      ${cache ? healthBadge(cache, t) : ""}
     </div>`;
 }
 
@@ -152,7 +129,7 @@ function statusBar(t) {
     <div class="sb-seg">
       <button type="button" id="fx-toggle" class="sb-btn" aria-pressed="${!calm}">${icon("spark")}<span>${calm ? t.glowOff : t.glowOn}</span></button>
       <span class="sb-item sb-hide">${!isTracking() ? "PLUGIN ONLY" : state.live ? "LIVE · 5s" : "READY"}</span>
-      <span class="sb-item">AGY Relay v1.5.0</span>
+      <span class="sb-item">AGY Relay v1.6.0</span>
     </div>`;
 }
 
@@ -194,20 +171,30 @@ function render() {
   chartCleanup?.();
   chartCleanup = null;
   root.lang = state.lang === "zh" ? "zh-CN" : "en";
-  byId("header").innerHTML = header(t);
-  byId("activity").innerHTML = activityBar(t);
-  byId("session-header").innerHTML = sessionBreadcrumb(t);
+  byId("brand-slot").innerHTML = topBrand();
   byId("tabs").setAttribute("aria-label", t.views);
-  byId("tabs").innerHTML = tabs.map((tab) => `<button type="button" role="tab" id="tab-${tab}" data-tab="${tab}" aria-controls="panel" aria-selected="${state.tab === tab}" tabindex="${state.tab === tab ? 0 : -1}">${icon(tab)}<span>${t[tab]}</span></button>`).join("");
-  byId("tab-actions").innerHTML = isTracking() && state.analysis?.cache ? healthBadge(state.analysis.cache, t) : "";
+  const breaks = isTracking() ? (state.analysis?.cache?.coldBreakCount || 0) : 0;
+  byId("tabs").innerHTML = tabs.map((tab) => {
+    const dot = tab === "xray" && breaks ? `<em class="tab-dot err">${breaks}</em>` : "";
+    return `<button type="button" role="tab" id="tab-${tab}" data-tab="${tab}" aria-controls="panel" aria-selected="${state.tab === tab}" tabindex="${state.tab === tab ? 0 : -1}">${icon(tab)}<span>${t[tab]}</span>${dot}</button>`;
+  }).join("");
+  byId("top-actions").innerHTML = topActions(t);
+  const sub = byId("session-header");
+  const showSub = sessionTabs.has(state.tab) && isTracking();
+  sub.hidden = !showSub;
+  sub.innerHTML = showSub ? sessionSubbar(t) : "";
   const panel = byId("panel");
   panel.setAttribute("aria-labelledby", `tab-${state.tab}`);
   panel.setAttribute("aria-busy", String(state.loading));
 
   let content;
-  const topBanner = alertBanner(t) + (state.tab === "xray" && isTracking() ? recBanner(state, t) : "");
+  const topBanner = (state.tab === "home" ? "" : alertBanner(t)) + (state.tab === "xray" && isTracking() ? recBanner(state, t) : "");
   if (state.error) {
     content = `<section class="card status-card" role="alert">${icon("alert")}<h2>${t.failed}</h2><p>${escape(state.error)}</p></section>`;
+  } else if (state.tab === "home") {
+    content = state.loading && !state.startupAudit
+      ? `<section class="card status-card" role="status"><span class="loading-dot"></span><p>${t.loading}</p></section>`
+      : homeView(state, t);
   } else if (state.tab === "diet") {
     content = state.loading && !state.startupAudit
       ? `<section class="card status-card" role="status"><span class="loading-dot"></span><p>${t.loading}</p></section>`
@@ -274,6 +261,16 @@ async function refreshCatalog() {
       : connected ? await rpc("get_catalog") : null;
   } catch {
     state.catalog = null;
+  }
+}
+
+async function refreshHub() {
+  try {
+    state.workspaceHub = demo
+      ? demoRpc(state, "get_workspace_hub")
+      : connected ? await rpc("get_workspace_hub") : null;
+  } catch {
+    state.workspaceHub = null;
   }
 }
 
@@ -375,6 +372,7 @@ function loadDemo(conversationId = state.sessionId || "demo-heavy") {
   state.liveCursor = null;
   state.dismissedAlert = "";
   state.catalog = demoRpc(state, "get_catalog");
+  state.workspaceHub = demoRpc(state, "get_workspace_hub");
   if (isTracking()) {
     state.sessions = bundle.sessions;
     state.analysis = bundle.activeAnalysis;
@@ -421,6 +419,7 @@ async function loadHost({ sessionId, onlySession = false } = {}) {
       state.analysis = null;
       state.workspaceRec = null;
       state.digest = null;
+      state.workspaceHub = { trackingPaused: true, recentFiles: [], recentProjects: [] };
       await refreshCatalog();
       return;
     }
@@ -432,7 +431,7 @@ async function loadHost({ sessionId, onlySession = false } = {}) {
     if (revision !== loadRevision) return;
     state.sessionId = conversationId ?? "";
     state.analysis = analysis;
-    await Promise.all([refreshRecommendation(), refreshCatalog()]);
+    await Promise.all([refreshRecommendation(), refreshCatalog(), refreshHub()]);
   } catch (error) {
     if (revision === loadRevision) state.error = error.message;
   } finally {
@@ -454,7 +453,7 @@ async function connectHost() {
   state.loading = true;
   state.error = "";
   render();
-  app = new App({ name: "AGY Relay", version: "1.5.0" });
+  app = new App({ name: "AGY Relay", version: "1.6.0" });
   app.ontoolinput = ({ arguments: args = {} }) => {
     toolInput = args;
     if (!userLang) setLanguage(args.lang);
@@ -479,13 +478,13 @@ async function connectHost() {
     state.feedback = null;
     state.liveCursor = null;
     state.sessionId = state.analysis?.session.conversationId ?? "";
-    if (!userTab && tabs.includes(structuredContent.tab)) state.tab = structuredContent.tab;
+    if (!userTab && tabs.includes(toolInput?.tab)) state.tab = toolInput.tab;
     if (!userLang) setLanguage(toolInput?.lang ?? (structuredContent.lang === "zh" ? "zh" : state.lang));
     state.loading = false;
     state.error = "";
     if (reloadDiet && connected) return void loadHost({ sessionId: state.sessionId || undefined });
     render();
-    void Promise.all([refreshRecommendation(), refreshCatalog()]).then(() => render());
+    void Promise.all([refreshRecommendation(), refreshCatalog(), refreshHub()]).then(() => render());
     if (state.tab === "handoff") void generateHandoff();
     if (state.tab === "digest") void loadDigest();
   };
@@ -496,7 +495,7 @@ async function connectHost() {
     applyContext(app.getHostContext());
     if (!snapshotReceived || reloadDiet) await loadHost({ sessionId: toolInput?.conversationId });
     else {
-      await Promise.all([refreshRecommendation(), refreshCatalog()]);
+      await Promise.all([refreshRecommendation(), refreshCatalog(), refreshHub()]);
       render();
       if (state.tab === "handoff" && !state.handoff) void generateHandoff();
       if (state.tab === "digest" && !state.digest) void loadDigest();
@@ -592,21 +591,16 @@ async function handleImportPresets() {
   }
 }
 
-byId("header").addEventListener("change", ({ target }) => {
-  if (target.id === "session") switchSession(target.value);
-});
 byId("header").addEventListener("click", (event) => {
   const target = event.target.closest("button");
-  const picker = byId("session");
-  if (target?.id === "prev-session" || target?.id === "next-session") {
-    switchSession(picker.options[picker.selectedIndex + (target.id === "next-session" ? 1 : -1)].value);
-  } else if (target?.id === "tracking-toggle") {
+  if (!target) return;
+  if (target.dataset.tab) {
+    chooseTab(target.dataset.tab);
+  } else if (target.id === "tracking-toggle") {
     void toggleTracking(!isTracking());
-  } else if (target?.id === "live-toggle") {
-    setLive(!state.live);
-  } else if (target?.id === "refresh") {
+  } else if (target.id === "refresh") {
     demo ? loadDemo() : void loadHost();
-  } else if (target?.dataset.lang) {
+  } else if (target.dataset.lang) {
     const previous = state.handoffOptions.lang;
     userLang = true;
     setLanguage(target.dataset.lang);
@@ -618,21 +612,12 @@ byId("header").addEventListener("click", (event) => {
       }
     }
     render();
-  } else if (target?.id === "theme") {
+  } else if (target.id === "theme") {
     applyDocumentTheme(root.dataset.theme === "dark" ? "light" : "dark");
     render();
   }
 });
 
-byId("activity").addEventListener("click", (event) => {
-  const target = event.target.closest("[data-tab]");
-  if (target) chooseTab(target.dataset.tab);
-});
-
-byId("tabs").addEventListener("click", (event) => {
-  const target = event.target.closest("[data-tab]");
-  if (target) chooseTab(target.dataset.tab);
-});
 byId("tabs").addEventListener("keydown", (event) => {
   const index = tabs.indexOf(state.tab);
   const keys = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 };
@@ -648,10 +633,18 @@ function switchSession(id) {
   else void loadHost({ sessionId: id, onlySession: true });
 }
 
+byId("session-header").addEventListener("change", ({ target }) => {
+  if (target.id === "session") switchSession(target.value);
+});
 byId("session-header").addEventListener("click", async (event) => {
   const target = event.target.closest("button");
-  if (target?.id === "enable-tracking-bc") {
-    void toggleTracking(true);
+  const picker = byId("session");
+  if (target?.id === "prev-session" || target?.id === "next-session") {
+    switchSession(picker.options[picker.selectedIndex + (target.id === "next-session" ? 1 : -1)].value);
+    return;
+  }
+  if (target?.id === "live-toggle") {
+    setLive(!state.live);
     return;
   }
   if (target?.id === "toggle-ignore-session" && state.sessionId) {
@@ -688,6 +681,7 @@ async function toggleTracking(enabled) {
     state.analysis = null;
     state.sessionId = "";
     state.workspaceRec = null;
+    state.workspaceHub = { trackingPaused: true, recentFiles: [], recentProjects: [] };
     state.digest = null;
     clearHandoff();
     notify(tr().trackingOffToast);
@@ -703,6 +697,7 @@ async function toggleIgnoreSession(id, ignored) {
   const res = await mutate("set_session_ignored", { conversationId: id, ignored });
   if (!res) return;
   notify(ignored ? tr().sessionIgnored : tr().sessionRestored);
+  void refreshHub().then(() => render());
   if (state.tab === "digest" || demo) void loadDigest();
 }
 
@@ -711,6 +706,7 @@ async function restoreAllIgnored() {
   if (!list.length) return;
   for (const id of list) await mutate("set_session_ignored", { conversationId: id, ignored: false });
   notify(tr().sessionRestored);
+  void refreshHub();
   void loadDigest();
 }
 
@@ -747,7 +743,7 @@ async function mutate(method, params = {}) {
       state.feedback = null;
       notify(tr().undone);
     }
-    await Promise.all([refreshRecommendation(), result.catalog ? Promise.resolve() : refreshCatalog()]);
+    await Promise.all([refreshRecommendation(), result.catalog ? Promise.resolve() : refreshCatalog(), refreshHub()]);
     return result;
   } catch (error) {
     notify(error.message);
@@ -782,7 +778,34 @@ byId("panel").addEventListener("click", async (event) => {
   }
   if (!target) return;
   const data = target.dataset;
-  if (target.id === "enable-tracking") {
+  if (target.id === "clear-hub-search") {
+    state.hubQuery = "";
+    render();
+    byId("hub-search")?.focus();
+  } else if (data.tab) {
+    chooseTab(data.tab);
+  } else if (data.gotoSkills) {
+    state.skillQuery = data.gotoSkills === "1" ? "" : data.gotoSkills;
+    state.skillFilter = "all";
+    userTab = true;
+    state.tab = "diet";
+    render();
+    byId("skills-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (data.openPlugin) {
+    state.pluginQuery = data.openPlugin;
+    state.pluginFilter = "all";
+    userTab = true;
+    state.tab = "diet";
+    render();
+  } else if (data.copyPath) {
+    if (!(await copyText(data.copyPath, tr().hubPathCopied))) notify(data.copyPath);
+  } else if (data.sfilter) {
+    state.skillFilter = data.sfilter;
+    render();
+  } else if (target.id === "toggle-skills-more") {
+    state.skillsExpanded = !state.skillsExpanded;
+    render();
+  } else if (target.id === "enable-tracking") {
     void toggleTracking(true);
   } else if (target.id === "goto-diet") {
     chooseTab("diet");
@@ -909,7 +932,13 @@ byId("panel").addEventListener("change", ({ target }) => {
 });
 
 byId("panel").addEventListener("input", ({ target }) => {
-  if (target.id === "plugin-search") {
+  if (target.id === "hub-search") {
+    state.hubQuery = target.value;
+    render();
+  } else if (target.id === "skill-search") {
+    state.skillQuery = target.value;
+    render();
+  } else if (target.id === "plugin-search") {
     state.pluginQuery = target.value;
     render();
   } else if (target.id === "import-text") {

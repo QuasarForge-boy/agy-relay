@@ -1,3 +1,4 @@
+import { buildRecentProjects, extractRecentFilesFromSteps, mergeRecentFiles } from "./activity-model.mjs";
 import { auditCache, evaluateAlert } from "./cache-audit.mjs";
 import { buildPresetFromTemplate, resolveCatalog } from "./catalog-model.mjs";
 import { digestAccumulator } from "./digest-model.mjs";
@@ -159,12 +160,39 @@ function demoStartup(enabled) {
   return buildStartupReport({ plugins, skills, servers });
 }
 
-function demoRecommendation(conversationId, state, startupAudit) {
-  const workspace = conversationId === "demo-lean"
+function demoWorkspace(conversationId) {
+  return conversationId === "demo-lean"
     ? { workspaceLabel: "relay-cli", entries: ["package.json"], signals: ["node"] }
     : { workspaceLabel: "dashboard", entries: ["tailwind.config.js", "vite.config.ts", "package.json"],
       signals: ["design", "web", "node"] };
-  return rankPresets(workspace, state, startupAudit);
+}
+
+function demoRecommendation(conversationId, state, startupAudit) {
+  return rankPresets(demoWorkspace(conversationId), state, startupAudit);
+}
+
+function demoHub(presetState, startupAudit, { limitSessions = 12, limitFiles = 20, limitProjects = 8 } = {},
+  sessions = undefined) {
+  if (presetState.trackingEnabled === false) return { trackingPaused: true, recentFiles: [], recentProjects: [] };
+  const history = (sessions ?? demoSessions()).map(({ analysis: { session }, steps }) => ({
+    ...session, ...demoWorkspace(session.conversationId), steps,
+  }));
+  history.push({
+    conversationId: "demo-video", title: "Render the launch trailer", modifiedAt: iso(-86400),
+    workspaceLabel: "video-studio", entries: ["remotion.config.ts", "intro.blend"], signals: ["video", "creative"],
+    steps: [
+      { createdAt: iso(-86700), toolCalls: [{ name: "view_file", args: { path: "remotion.config.ts" } }] },
+      { createdAt: iso(-86500), toolCalls: [{ name: "write_file", args: { path: "src/LaunchTrailer.tsx" } }] },
+      { createdAt: iso(-86400), toolCalls: [{ name: "edit_file", args: { path: "src/Root.tsx" } }] },
+    ],
+  });
+  const contexts = history.filter((s) => !presetState.ignoredSessions.includes(s.conversationId)).slice(0, limitSessions);
+  const lists = contexts.map(({ steps, conversationId, title, workspaceLabel }) =>
+    extractRecentFilesFromSteps(steps, { conversationId, sessionTitle: title, workspaceLabel, limit: Infinity }));
+  return {
+    trackingPaused: false, recentFiles: mergeRecentFiles(lists, { limit: limitFiles }),
+    recentProjects: buildRecentProjects(contexts, { presetState, startupAudit, limit: limitProjects }),
+  };
 }
 
 function demoDigest(analyses, { days = 7, limit = 40 } = {}, state = {}) {
@@ -228,6 +256,7 @@ export function demoRpc({ startupAudit, presetState, activeAnalysis, sessionId }
         catalog: resolveCatalog(demoCatalog, result.startupAudit, state),
       };
     }
+    case "get_workspace_hub": return demoHub(state, startupAudit, params);
     case "match_workspace": return demoRecommendation(conversationId, state, startupAudit);
     case "poll_session_delta":
       if (state.trackingEnabled === false && params.conversationId === undefined) {
@@ -336,6 +365,7 @@ export function getDemoBundle({ conversationId = "demo-heavy", handoffOptions = 
       ...options, git: includeGit ? demoGit[active.analysis.session.conversationId] : null,
     }),
     startupAudit, presetState,
+    workspaceHub: demoHub(presetState, startupAudit, {}, [heavy, lean]),
     workspaceRecommendation: demoRecommendation(conversationId, presetState, startupAudit),
     digests: { 7: demoDigest(analyses), 30: demoDigest(analyses, { days: 30 }) },
   };

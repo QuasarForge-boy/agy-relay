@@ -39,6 +39,7 @@ export function rankPresets({ workspaceLabel, entries, signals }, presetState, s
     const hits = [];
     let score = 0;
     for (const signal of signals) {
+      if (!Object.hasOwn(hints, signal)) continue;
       const [keyword, ...related] = hints[signal];
       const points = keyword.test(text) ? 4 : related.some((category) => tags.includes(category)) ? 1 : 0;
       if (points) hits.push(signal);
